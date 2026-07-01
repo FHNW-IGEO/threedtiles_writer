@@ -1,0 +1,191 @@
+User guide
+==========
+
+This guide covers practical usage beyond the basics: meshes and metadata,
+building tiling, point clouds, editing a tile tree, composing tilesets, and
+georeferencing.
+
+Meshes and metadata
+-------------------
+
+A :class:`~threedtiles_writer.MeshData` is one triangulated mesh = one feature, with
+vertices in the local tileset frame (z-up by default).
+
+.. code-block:: python
+
+   import numpy as np
+   from threedtiles_writer import MeshData, write_tileset_v1_1
+
+   mesh = MeshData(
+       vertices=np.array([[0, 0, 0], [1, 0, 0], [0.5, 1, 0]], np.float32),
+       faces=np.array([[0, 1, 2]], np.uint32),
+       name="triangle",
+   )
+   write_tileset_v1_1([mesh], "output/mesh", attributes={"height": [12.0]})
+
+Accepted inputs (via :func:`~threedtiles_writer.as_mesh_data` /
+:func:`~threedtiles_writer.normalize_mesh_input`): a ``MeshData``, a
+``trimesh.Trimesh`` (with the ``trimesh`` extra), or a ``(vertices, faces)`` /
+``(vertices, faces, normals)`` tuple. Numeric attribute arrays may be 1-D
+(``SCALAR``) or 2-D with 2–4 columns (``VEC2``/``VEC3``/``VEC4``); strings and
+booleans are supported in both spec versions.
+
+Hierarchical tilesets (LOD trees)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+:func:`~threedtiles_writer.write_tileset_tree` traverses a tree of
+:class:`~threedtiles_writer.TileNode` objects, writing each tile as the node is
+visited and releasing its geometry immediately (bounded memory). Give a node a
+``load`` callable instead of eager ``meshes`` to defer materialisation.
+
+.. code-block:: python
+
+   from threedtiles_writer import TileNode, write_tileset_tree
+
+   leaf = TileNode(geometric_error=0.0, meshes=mesh)
+   root = TileNode(geometric_error=50.0, children={"leaf": leaf})
+   write_tileset_tree(root, "output/tree", version="1.1")
+
+Buildings — spatial tiling
+--------------------------
+
+For many building meshes spread across an area,
+:func:`~threedtiles_writer.write_mesh_tiled` /
+:func:`~threedtiles_writer.build_mesh_tree` partition them into a level-of-detail
+tree. Each building is assigned **whole** to one tile by its footprint centroid —
+never clipped — so it keeps its single feature id and metadata row. Overhanging
+geometry just enlarges that tile's bounding volume (overlapping tiles are
+permitted by the spec).
+
+.. code-block:: python
+
+   from threedtiles_writer import write_mesh_tiled, ecef_transform
+
+   write_mesh_tiled(
+       buildings,                       # list[MeshData], one per building
+       "output/city",
+       attributes={"height": heights},
+       strategy="kdtree",              # "quadtree" | "kdtree"
+       version="1.1",
+       max_per_tile=1000,              # leaf budget
+       transform=ecef_transform(8.55, 47.37),
+   )
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 41 41
+
+   * -
+     - ``quadtree``
+     - ``kdtree``
+   * - Split
+     - 4 equal xy quadrants (occupied only)
+     - median split of the longer axis → 2
+   * - Balances
+     - area — uniform, addressable tiles
+     - building **count** per tile
+   * - Pick when
+     - density is fairly even
+     - density is uneven or sparse
+
+LOD is opt-in via ``lod=True``: internal nodes then carry the most prominent
+buildings (by footprint area) as a coarse ``REPLACE`` stand-in. With
+``lod=False`` (default) internal nodes are pure grouping nodes and **all geometry
+lives in the leaves** — a good fit when buildings are already simple.
+
+Point clouds
+------------
+
+A :class:`~threedtiles_writer.PointCloudData` holds positions and optional RGB/RGBA
+colours, normals, and per-cloud attributes. 1.0 writes ``.pnts`` tiles; 1.1
+writes a glTF ``POINTS`` primitive.
+
+.. code-block:: python
+
+   import numpy as np
+   from threedtiles_writer import PointCloudData, write_pointcloud_v1_1
+
+   positions = (np.random.rand(50_000, 3) * 100).astype(np.float32)
+   colors    = (np.random.rand(50_000, 3) * 255).astype(np.uint8)
+   write_pointcloud_v1_1(PointCloudData(positions, colors=colors), "output/pc")
+
+For large clouds, :func:`~threedtiles_writer.write_pointcloud_tiled` builds an octree
+where each node keeps one representative point per grid cell and pushes the rest
+to its children, so **every point lands in exactly one tile** (additive
+refinement, no duplication):
+
+.. code-block:: python
+
+   from threedtiles_writer import write_pointcloud_tiled
+
+   points = (np.random.rand(5_000_000, 3) * 1000).astype(np.float32)
+   write_pointcloud_tiled(points, "output/pc_tiled", version="1.1",
+                          max_points_per_tile=50_000)
+
+.. note::
+
+   For plain large-LAS → 1.0 PNTS conversion without integrated metadata,
+   py3dtiles' native out-of-core tiler (``py3dtiles convert``) is a faster path.
+
+Editing the tile tree
+---------------------
+
+:func:`~threedtiles_writer.build_mesh_tree` and
+:func:`~threedtiles_writer.build_pointcloud_octree` return a
+:class:`~threedtiles_writer.TileNode` tree you can walk and mutate **before** writing.
+
+.. code-block:: python
+
+   from threedtiles_writer import (
+       build_mesh_tree, apply_to_tiles, apply_tile_transforms,
+       bake_transform, write_tileset_tree,
+   )
+
+   root = build_mesh_tree(buildings, strategy="quadtree")
+
+   # Set a per-tile placement matrix (content tiles only):
+   apply_tile_transforms(root, lambda node: my_matrix_for(node))
+
+   # Or edit geometry in place with the general visitor:
+   def move(node):
+       node.meshes = [bake_transform(m, M) for m in node.meshes]
+   apply_to_tiles(root, move)
+
+   write_tileset_tree(root, "output/city", version="1.1")
+
+.. warning::
+
+   Tile transforms **compose down the tree**, and :func:`~threedtiles_writer.bake_transform`
+   moves geometry directly — do not both bake a matrix and set the same matrix as
+   a tile transform, or it is applied twice.
+
+Composing tilesets
+------------------
+
+:func:`~threedtiles_writer.write_external_index` writes a thin root ``tileset.json``
+that references existing sub-tilesets as external-tileset content, giving several
+tilesets one entry point (its root bounding volume is the union of the children).
+
+.. code-block:: python
+
+   from threedtiles_writer import write_external_index
+
+   write_external_index(
+       ["out/east/tileset.json", "out/west/tileset.json"], "out", overwrite=True,
+   )
+
+Georeferencing
+--------------
+
+Keep geometry local and place the whole tileset with a ``transform``.
+:func:`~threedtiles_writer.ecef_transform` builds a 4×4 east-north-up matrix on the
+WGS-84 ellipsoid:
+
+.. code-block:: python
+
+   from threedtiles_writer import ecef_transform
+
+   T = ecef_transform(8.55, 47.37, height_m=400.0)   # lon, lat, height
+   # pass as transform=T to any writer
+
+See :doc:`concepts` for the coordinate conventions behind this.

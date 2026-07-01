@@ -1,0 +1,266 @@
+"""Tile grouping, bounding volume computation, and tileset assembly helpers."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal, Sequence
+
+import numpy as np
+import numpy.typing as npt
+
+if TYPE_CHECKING:
+    from .pointcloud import PointCloudData
+
+from py3dtiles.tileset import Tile, TileSet
+from py3dtiles.tileset.bounding_volume_box import BoundingVolumeBox
+from py3dtiles.tileset.tileset import SpecVersion
+
+from .exceptions import UnsupportedVersionError
+from .mesh import MeshData
+from .transforms import identity_transform
+
+#: 3D Tiles spec versions this package can write.
+SUPPORTED_VERSIONS: tuple[str, ...] = ("1.0", "1.1")
+
+
+def to_spec_version(version: str) -> SpecVersion:
+    """Map a 3D Tiles version string to a py3dtiles :class:`SpecVersion`.
+
+    The mapping is explicit: an unrecognised version raises rather than
+    silently defaulting to one of the supported versions.
+
+    Parameters
+    ----------
+    version : {"1.0", "1.1"}
+        Target 3D Tiles specification version.
+
+    Returns
+    -------
+    py3dtiles.tileset.tileset.SpecVersion
+        ``SpecVersion.V1_1`` for ``"1.1"``; ``SpecVersion.V1_0`` for ``"1.0"``.
+
+    Raises
+    ------
+    UnsupportedVersionError
+        If ``version`` is not one of :data:`SUPPORTED_VERSIONS`.
+    """
+    if version == "1.1":
+        return SpecVersion.V1_1
+    if version == "1.0":
+        return SpecVersion.V1_0
+    raise UnsupportedVersionError(
+        f"Unsupported 3D Tiles version {version!r}; expected one of {SUPPORTED_VERSIONS}."
+    )
+
+
+def compute_bounding_box(
+    vertices: npt.NDArray[np.float32],
+) -> BoundingVolumeBox:
+    """Build an axis-aligned ``BoundingVolumeBox`` from a vertex array.
+
+    The box is computed as the axis-aligned bounding box (AABB) of all
+    vertices.  Vertices must be expressed in tileset CRS (z-up) because
+    bounding volumes are always in the tileset coordinate system, not in the
+    y-up glTF coordinate system.
+
+    Parameters
+    ----------
+    vertices : numpy.ndarray
+        Shape ``(n, 3)``, dtype ``float32``, in z-up tileset CRS.
+
+    Returns
+    -------
+    py3dtiles.tileset.bounding_volume_box.BoundingVolumeBox
+        A fully initialised bounding volume box (centre + three half-axes).
+    """
+    mn = vertices.min(axis=0).astype(np.float64)
+    mx = vertices.max(axis=0).astype(np.float64)
+    center = (mn + mx) / 2.0
+    half = (mx - mn) / 2.0
+
+    return BoundingVolumeBox.from_list(
+        [
+            center[0],
+            center[1],
+            center[2],
+            half[0],
+            0.0,
+            0.0,
+            0.0,
+            half[1],
+            0.0,
+            0.0,
+            0.0,
+            half[2],
+        ]
+    )
+
+
+def concat_meshes(
+    meshes: list[MeshData],
+) -> tuple[
+    npt.NDArray[np.float32],
+    npt.NDArray[np.uint32],
+    npt.NDArray[np.float32] | None,
+    npt.NDArray[np.float32] | None,
+    npt.NDArray[np.uint32],
+]:
+    """Concatenate a group of meshes into single flat arrays for one tile.
+
+    Face indices are rebased so that each mesh's triangles reference into the
+    global vertex array.  Per-vertex feature IDs are assigned so that every
+    vertex from mesh *i* receives feature ID *i*.
+
+    Normals and UVs are included only when **all** meshes in the group provide
+    them; otherwise those outputs are ``None``.
+
+    Parameters
+    ----------
+    meshes : list of MeshData
+        The meshes to concatenate; all must have compatible geometry.
+
+    Returns
+    -------
+    vertices : numpy.ndarray
+        Shape ``(total_verts, 3)``, dtype ``float32``.
+    faces : numpy.ndarray
+        Shape ``(total_faces, 3)``, dtype ``uint32``, rebased indices.
+    normals : numpy.ndarray or None
+        Shape ``(total_verts, 3)``, dtype ``float32``, or ``None``.
+    uvs : numpy.ndarray or None
+        Shape ``(total_verts, 2)``, dtype ``float32``, or ``None``.
+    feature_ids : numpy.ndarray
+        Shape ``(total_verts,)``, dtype ``uint32``.  Entry *j* is the
+        index of the mesh that vertex *j* belongs to.
+    """
+    all_v, all_f, all_n, all_u, all_fids = [], [], [], [], []
+    have_normals = all(m.normals is not None for m in meshes)
+    have_uvs = all(m.uvs is not None for m in meshes)
+
+    offset = 0
+    for fid, mesh in enumerate(meshes):
+        n = len(mesh.vertices)
+        all_v.append(mesh.vertices)
+        all_f.append(mesh.faces + offset)
+        if have_normals:
+            all_n.append(mesh.normals)
+        if have_uvs:
+            all_u.append(mesh.uvs)
+        all_fids.append(np.full(n, fid, dtype=np.uint32))
+        offset += n
+
+    vertices = np.vstack(all_v).astype(np.float32)
+    faces = np.vstack(all_f).astype(np.uint32)
+    normals = np.vstack(all_n).astype(np.float32) if have_normals else None
+    uvs = np.vstack(all_u).astype(np.float32) if have_uvs else None
+    feature_ids = np.concatenate(all_fids).astype(np.uint32)
+    return vertices, faces, normals, uvs, feature_ids
+
+
+def concat_pointclouds(
+    clouds: list["PointCloudData"],
+) -> tuple[
+    npt.NDArray[np.float32],
+    npt.NDArray[np.uint8] | None,
+    npt.NDArray[np.float32] | None,
+    npt.NDArray[np.uint32],
+]:
+    """Concatenate a group of point clouds into single flat arrays for one tile.
+
+    Per-point feature IDs are assigned so that every point from cloud *i*
+    receives feature ID *i* (used for per-cloud structural metadata in 1.1).
+
+    Colours and normals are included only when **all** clouds in the group
+    provide them; otherwise those outputs are ``None``.  When colours are
+    present but mix RGB and RGBA widths, all are promoted to RGBA.
+
+    Parameters
+    ----------
+    clouds : list of PointCloudData
+        The clouds to concatenate.
+
+    Returns
+    -------
+    positions : numpy.ndarray
+        Shape ``(total_points, 3)``, dtype ``float32``.
+    colors : numpy.ndarray or None
+        Shape ``(total_points, 3 or 4)``, dtype ``uint8``, or ``None``.
+    normals : numpy.ndarray or None
+        Shape ``(total_points, 3)``, dtype ``float32``, or ``None``.
+    feature_ids : numpy.ndarray
+        Shape ``(total_points,)``, dtype ``uint32``.  Entry *j* is the index of
+        the cloud that point *j* belongs to.
+    """
+    have_colors = all(c.colors is not None for c in clouds)
+    have_normals = all(c.normals is not None for c in clouds)
+
+    color_width = 0
+    if have_colors:
+        widths = {c.colors.shape[1] for c in clouds}
+        color_width = 4 if 4 in widths else 3
+
+    all_p, all_c, all_n, all_fids = [], [], [], []
+    for fid, cloud in enumerate(clouds):
+        n = len(cloud.positions)
+        all_p.append(cloud.positions)
+        if have_colors:
+            col = cloud.colors
+            if color_width == 4 and col.shape[1] == 3:
+                alpha = np.full((len(col), 1), 255, dtype=np.uint8)
+                col = np.hstack([col, alpha])
+            all_c.append(col)
+        if have_normals:
+            all_n.append(cloud.normals)
+        all_fids.append(np.full(n, fid, dtype=np.uint32))
+
+    positions = np.vstack(all_p).astype(np.float32)
+    colors = np.vstack(all_c).astype(np.uint8) if have_colors else None
+    normals = np.vstack(all_n).astype(np.float32) if have_normals else None
+    feature_ids = np.concatenate(all_fids).astype(np.uint32)
+    return positions, colors, normals, feature_ids
+
+
+def build_tileset(
+    spec_version: str,
+    geometric_error: float,
+    refine: Literal["REPLACE", "ADD"],
+    transform: npt.NDArray | None,
+) -> tuple[TileSet, Tile]:
+    """Create a :class:`~py3dtiles.tileset.TileSet` with a configured root tile.
+
+    Parameters
+    ----------
+    spec_version : {"1.0", "1.1"}
+        3D Tiles specification version.  Controls the ``asset.version`` field
+        in ``tileset.json``.
+    geometric_error : float
+        Geometric error (in metres) for both the tileset and the root tile.
+    refine : {"REPLACE", "ADD"}
+        Refinement strategy written to the root tile.
+    transform : numpy.ndarray or None
+        4×4 column-major placement matrix.  If ``None``, the root tile has no
+        explicit transform (equivalent to the identity).
+
+    Returns
+    -------
+    tileset : py3dtiles.tileset.TileSet
+    root_tile : py3dtiles.tileset.Tile
+        The root tile of ``tileset``; ready for ``bounding_volume`` and
+        ``content_uri`` to be set.
+
+    Raises
+    ------
+    UnsupportedVersionError
+        If ``spec_version`` is not ``"1.0"`` or ``"1.1"``.
+    """
+    sv = to_spec_version(spec_version)
+    ts = TileSet(geometric_error=geometric_error, spec_version=sv)
+
+    root = ts.root_tile
+    root.geometric_error = geometric_error
+    root.refine = refine
+
+    if transform is not None:
+        root.transform = transform
+
+    return ts, root

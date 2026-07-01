@@ -1,0 +1,746 @@
+# threedtiles-writer
+
+A Python package for writing [3D Tiles](https://www.ogc.org/standard/3dtiles/) tilesets from triangulated meshes, point clouds and feature metadata. Supports both **3D Tiles 1.0** (OGC 18-053r2) and **3D Tiles 1.1** (OGC 22-025r4) and is built on top of [py3dtiles v12](https://py3dtiles.org/v12.1.1/).
+
+---
+
+## Features
+
+| Capability                                                      | 3D Tiles 1.0                | 3D Tiles 1.1                                    |
+| --------------------------------------------------------------- | --------------------------- | ----------------------------------------------- |
+| Tile content format                                             | B3DM                        | GLB                                             |
+| Per-feature metadata                                            | Batch Table (JSON + binary) | `EXT_mesh_features` + `EXT_structural_metadata` |
+| Numeric attributes (scalar, vec2–4)                             | ✓                           | ✓                                               |
+| String attributes                                               | ✓                           | ✓                                               |
+| Boolean attributes                                              | ✓                           | ✓                                               |
+| Georeferencing (ECEF transform)                                 | ✓                           | ✓                                               |
+| Axis conversion (z-up → y-up)                                   | ✓                           | ✓                                               |
+| Hierarchical tilesets / LOD trees (`write_tileset_tree`)        | ✓                           | ✓                                               |
+| Building mesh tiling — quadtree / k-d tree (`write_mesh_tiled`) | ✓                           | ✓                                               |
+| Compose tilesets (`write_external_index`)                       | ✓                           | ✓                                               |
+| Streaming tile-content writing (low memory)                     | ✓                           | ✓                                               |
+| Normals (auto-computed or explicit)                             | ✓                           | ✓                                               |
+| UV coordinates + materials                                      | ✓                           | ✓                                               |
+| `trimesh.Trimesh` input adapter                                 | optional                    | optional                                        |
+| **Point clouds**                                                | PNTS                        | GLB `POINTS`                                    |
+| Point-cloud octree LOD tiling (`write_pointcloud_tiled`)        | ✓                           | ✓                                               |
+| 3D Gaussian splatting                                           | external tool (see below)   | external tool (see below)                       |
+
+---
+
+## Installation
+
+### From PyPI (once published)
+
+```bash
+pip install threedtiles-writer
+```
+
+### From source
+
+```bash
+git clone https://github.com/YOUR_ORG/threedtiles-writer.git
+cd threedtiles-writer
+pip install -e .
+```
+
+### Optional extras
+
+```bash
+pip install threedtiles-writer[trimesh]   # trimesh.Trimesh / trimesh.PointCloud input adapter
+pip install threedtiles-writer[geo]       # pyproj (alternative ecef_transform backend)
+pip install threedtiles-writer[las]       # laspy (LAS/LAZ point-cloud ingestion)
+pip install threedtiles-writer[ply]       # plyfile (PLY point-cloud ingestion)
+pip install threedtiles-writer[dev]       # pytest + all extras
+```
+
+**Runtime requirements:** Python ≥ 3.10, `py3dtiles==12.1.*`, `numpy`, `pygltflib`.
+
+### Documentation
+
+Full Sphinx documentation lives in [`docs/`](docs/) (Read the Docs config in
+[`.readthedocs.yaml`](.readthedocs.yaml)). Build it locally:
+
+```bash
+pip install -r docs/requirements.txt
+sphinx-build -b html docs docs/_build/html
+```
+
+---
+
+## Quick start
+
+```python
+import numpy as np
+from threedtiles_writer import MeshData, write_tileset_v1_0, write_tileset_v1_1, ecef_transform, geographic_to_geocentric
+
+# 1. Define one mesh per feature (a tetrahedron here)
+vertices = np.array([
+    [0.0, 0.0, 0.0],
+    [1.0, 0.0, 0.0],
+    [0.5, 1.0, 0.0],
+    [0.5, 0.5, 1.0],
+], dtype=np.float32)
+
+faces = np.array([[0,1,2],[0,1,3],[1,2,3],[0,2,3]], dtype=np.uint32)
+mesh = MeshData(vertices=vertices, faces=faces, name="building_A")
+
+# 2. Optionally provide per-feature attributes
+attributes = {
+    "height":  np.array([15.0], dtype=np.float32),
+    "name":    ["building_A"],
+    "floors":  np.array([4], dtype=np.int32),
+}
+
+# 3. Georeferenced placement matrix (Zurich, roughly)
+T = ecef_transform(lon_deg=8.55, lat_deg=47.37)
+
+# --- 3D Tiles 1.0 ---
+write_tileset_v1_0(mesh, "output/v10", attributes=attributes, transform=T)
+
+# --- 3D Tiles 1.1 ---
+write_tileset_v1_1(mesh, "output/v11", attributes=attributes, transform=T)
+```
+
+Both calls produce:
+```
+output/
+  v10/
+    tileset.json
+    tiles/
+      tile_0.b3dm
+  v11/
+    tileset.json
+    tiles/
+      tile_0.glb
+```
+
+---
+
+## Defining meshes
+
+### `MeshData`
+
+The primary input type. One instance = one feature in the tileset.
+
+```python
+from threedtiles_writer import MeshData
+import numpy as np
+
+mesh = MeshData(
+    vertices   = np.array(..., dtype=np.float32),   # (n, 3) local coordinates, z-up
+    faces      = np.array(..., dtype=np.uint32),    # (m, 3) triangle indices
+    normals    = np.array(..., dtype=np.float32),   # (n, 3) optional; auto-computed if absent
+    uvs        = np.array(..., dtype=np.float32),   # (n, 2) optional texture coords
+    name       = "my_building",                     # optional label
+)
+```
+
+Normals can be computed automatically:
+
+```python
+mesh_with_normals = mesh.with_normals()   # returns a copy with computed normals
+```
+
+### Accepted input types
+
+The writer functions accept any of the following via the `meshes` parameter:
+
+| Type                               | Notes                                          |
+| ---------------------------------- | ---------------------------------------------- |
+| `MeshData`                         | Direct; returned as-is                         |
+| `trimesh.Trimesh`                  | Vertex normals and UVs extracted automatically |
+| `(vertices, faces)` tuple          | numpy arrays of shape `(n,3)` and `(m,3)`      |
+| `(vertices, faces, normals)` tuple |                                                |
+| `list` of any of the above         | One item per feature                           |
+
+```python
+import trimesh
+
+# Using trimesh (requires pip install threedtiles-writer[trimesh])
+tm = trimesh.load("building.obj")
+write_tileset_v1_1([tm], "output/v11")
+```
+
+---
+
+## Metadata / attributes
+
+Pass a **column-oriented dict** — one key per property, one value per feature:
+
+```python
+attributes = {
+    "height":    np.array([10.0, 20.0, 30.0], dtype=np.float32),  # numeric scalar
+    "footprint": np.array([[12,8], [20,15], [9,9]], dtype=np.float32),  # VEC2
+    "name":      ["building_A", "building_B", "building_C"],       # string
+    "historic":  [True, False, False],                             # boolean
+}
+```
+
+### Type mapping
+
+| Input                     | 1.0 Batch Table          | 1.1 `EXT_structural_metadata` |
+| ------------------------- | ------------------------ | ----------------------------- |
+| 1-D `ndarray` (int/float) | binary body (`SCALAR`)   | `SCALAR` column               |
+| 2-D `ndarray` (n, 2–4)    | binary body (`VEC2/3/4`) | `VEC2/3/4` column             |
+| `list[str]`               | JSON header              | `STRING` column               |
+| `list[bool]` / bool array | JSON header              | `BOOLEAN` (packed bits)       |
+| mixed Python objects      | JSON header              | **not supported**             |
+
+> **Note:** Mixed or nested Python objects (dicts, lists, etc.) are written
+> to the 1.0 Batch Table as raw JSON but will raise an error in the 1.1 writer
+> because they cannot be represented in `EXT_structural_metadata`.
+
+---
+
+## Georeferencing
+
+Use `ecef_transform` to place a local coordinate frame on the WGS-84 ellipsoid:
+
+```python
+from threedtiles_writer import ecef_transform
+
+# East-north-up frame at 8.55°E, 47.37°N, sea level
+T = ecef_transform(lon_deg=8.55, lat_deg=47.37, height_m=0.0)
+
+write_tileset_v1_1(meshes, "output/", transform=T)
+```
+
+The resulting `tile.transform` in `tileset.json` is a 16-element column-major
+array that places the local coordinate origin at the given geodetic position
+with east/north/up axes pointing in the correct ECEF directions.
+
+**Pass local coordinates** in your meshes — do not pre-transform to ECEF. The
+runtime combines the mesh geometry (stored in y-up local coordinates inside the
+GLB) with the tile transform to position everything correctly.
+
+---
+
+## Coordinate conventions
+
+```
+Input meshes (default)        glTF payload           Tileset CRS
+    z-up                  →     y-up             →      z-up (ECEF)
+(local CAD / GIS)          (stored in B3DM/GLB)    (runtime applies
+                                                    y-up → z-up rotation
+                                                    + tile.transform)
+```
+
+The writers automatically rotate geometry from z-up to y-up when `up_axis="z"`
+(the default). Pass `up_axis="y"` if your meshes are already in y-up.
+
+Bounding volumes are always computed in z-up (tileset CRS) **before** the axis
+conversion, as required by the spec.
+
+---
+
+## Multiple meshes
+
+The flat writers combine **all** input meshes into a single tile — each mesh
+becomes one feature (one batch id / feature id):
+
+```python
+buildings = [mesh_a, mesh_b, mesh_c, mesh_d, mesh_e]
+
+# All five meshes in one tile, five features:
+write_tileset_v1_1(buildings, "output/single")
+```
+
+```
+output/single/
+  tileset.json   (root with one content tile)
+  tiles/
+    tile_0.glb   (meshes 0–4)
+```
+
+To split meshes across **multiple tiles** in a level-of-detail hierarchy, use
+[`write_tileset_tree`](#hierarchical-tilesets-lod-trees) instead — it gives you
+full control over how nodes are grouped and nested.
+
+---
+
+## Hierarchical tilesets (LOD trees)
+
+The flat writers (`write_tileset_v1_0` / `write_tileset_v1_1`) produce a single
+root tile with an optional *flat* list of children. For real level-of-detail
+hierarchies — nested tiles whose per-level **geometric error** drives
+refinement — use `write_tileset_tree`.
+
+You describe the hierarchy as a dictionary-based tree of `TileNode` dataclasses.
+The writer traverses it depth-first and **writes each tile's content file to
+disk as the node is visited**, releasing that node's mesh data immediately
+afterwards. Only the lightweight tile metadata (bounding box + content URI) is
+kept in memory until `tileset.json` is written — so the whole dataset never has
+to be resident at once.
+
+```python
+import numpy as np
+from threedtiles_writer import MeshData, TileNode, write_tileset_tree, ecef_transform
+
+def box(offset: float) -> MeshData:
+    v = np.array([[0,0,0],[1,0,0],[1,1,0],[0,1,0],
+                  [0,0,1],[1,0,1],[1,1,1],[0,1,1]], dtype=np.float32) + offset
+    f = np.array([[0,1,2],[0,2,3],[4,5,6],[4,6,7],[0,1,5],[0,5,4],
+                  [2,3,7],[2,7,6],[0,3,7],[0,7,4],[1,2,6],[1,6,5]], dtype=np.uint32)
+    return MeshData(vertices=v, faces=f)
+
+# Leaves carry the finest geometry (geometric_error = 0).
+leaf_a = TileNode(geometric_error=0.0, meshes=box(0.0),
+                  attributes={"name": ["building_A"]})
+leaf_b = TileNode(geometric_error=0.0, meshes=box(10.0),
+                  attributes={"name": ["building_B"]})
+
+# A grouping node (no geometry) refines into its children; its bounding volume
+# is computed automatically from them.
+district = TileNode(geometric_error=20.0, children={"a": leaf_a, "b": leaf_b})
+
+# The root carries the georeferencing transform for the whole tileset.
+root = TileNode(
+    geometric_error=100.0,
+    transform=ecef_transform(lon_deg=8.55, lat_deg=47.37),
+    children={"district_1": district},
+)
+
+write_tileset_tree(root, "output/tree", version="1.1", overwrite=True)
+```
+
+Produces:
+```
+output/tree/
+  tileset.json          (root → district → 2 leaves)
+  tiles/
+    tile_0.glb          (building_A)
+    tile_1.glb          (building_B)
+```
+
+### `TileNode`
+
+| Field             | Type                   | Default     | Description                                                                                                                   |
+| ----------------- | ---------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `geometric_error` | `float`                | —           | Error if this tile renders instead of refining to children; leaves typically `0.0`                                            |
+| `meshes`          | mesh / list / tuple    | `None`      | **Eager** geometry; each mesh is one feature                                                                                  |
+| `load`            | `() -> meshes`         | `None`      | **Lazy** geometry: a callable invoked once when the node is visited, then released. Preferred over `meshes` when both are set |
+| `attributes`      | `dict`                 | `None`      | Node-local columns; one value per mesh (same rules as the flat writers)                                                       |
+| `refine`          | `"REPLACE"` \| `"ADD"` | `"REPLACE"` | Refinement strategy for this tile                                                                                             |
+| `transform`       | `ndarray (4,4)`        | `None`      | Per-node placement matrix in the parent's frame (usually only the root)                                                       |
+| `name`            | `str`                  | `None`      | Optional label                                                                                                                |
+| `children`        | `dict[str, TileNode]`  | `{}`        | Child nodes, keyed by an arbitrary id; insertion order preserved                                                              |
+
+A node may carry geometry, act as a pure grouping node (only children), or
+both (its own coarse-LOD content **and** finer children). A node with neither
+geometry nor children raises `Tiles3dWriterError`.
+
+### Lazy loading for large datasets
+
+When geometry lives on disk or in a database, give each node a `load` callable
+instead of materialising every mesh up front. The writer evaluates it exactly
+once, writes the tile, and drops the result before moving on — keeping peak
+memory close to a single tile's geometry:
+
+```python
+def load_tile_42():
+    verts, faces = read_mesh_from_disk("tile_42.bin")   # only runs when visited
+    return MeshData(vertices=verts, faces=faces)
+
+node = TileNode(geometric_error=0.0, load=load_tile_42)
+```
+
+---
+
+## Buildings — spatial tiling
+
+When you have many building meshes spread across a large xy area (each mesh =
+one feature), `build_mesh_tree` / `write_mesh_tiled` partition them into a
+level-of-detail tree, for **both spec versions**. Each building is assigned
+**whole** to one tile by its footprint centroid — never clipped — so it keeps
+its single feature id and metadata row. Overhanging geometry just enlarges that
+tile's bounding volume (overlapping tiles are allowed by the spec).
+
+```python
+from threedtiles_writer import write_mesh_tiled, ecef_transform
+
+write_mesh_tiled(
+    buildings,                       # list[MeshData] — one per building
+    "output/city",
+    attributes={"height": heights, "function": functions},  # one value per building
+    strategy="kdtree",               # "quadtree" | "kdtree"
+    version="1.1",                   # or "1.0"
+    max_per_tile=1000,               # leaf budget
+    transform=ecef_transform(8.55, 47.37),
+)
+```
+
+**Strategy:**
+
+|           | `quadtree`                                          | `kdtree`                            |
+| --------- | --------------------------------------------------- | ----------------------------------- |
+| Split     | 4 equal xy quadrants (occupied only)                | median split of the longer axis → 2 |
+| Balances  | area — uniform, addressable tiles                   | building **count** per tile         |
+| Pick when | density is fairly even / you want addressable tiles | density is uneven or sparse         |
+
+**LOD** is opt-in via `lod=True`: internal nodes then carry the most prominent
+buildings (by footprint area) as a coarse `REPLACE` stand-in, replaced by the
+full detail on refinement. With `lod=False` (default) internal nodes are pure
+grouping nodes and **all geometry lives in the leaves** — a good fit when
+buildings are already simple.
+
+Use `build_mesh_tree(...)` instead of `write_mesh_tiled` when you want the
+`TileNode` tree to edit (see *Editing the tile tree*) before writing.
+
+---
+
+## Composing tilesets (external index)
+
+`write_external_index` writes a thin root `tileset.json` that references
+existing sub-tilesets as external-tileset content — giving several tilesets a
+single entry point. Its root bounding volume is the union of the children.
+
+```python
+from threedtiles_writer import write_mesh_tiled, write_external_index
+
+write_mesh_tiled(east_buildings, "out/east", version="1.1")
+write_mesh_tiled(west_buildings, "out/west", version="1.1")
+
+write_external_index(
+    ["out/east/tileset.json", "out/west/tileset.json"],
+    "out",
+    overwrite=True,
+)
+```
+
+This is also the building block for **incremental updates** (append new data as
+another external child) — a planned extension.
+
+---
+
+## Editing the tile tree
+
+Before writing, you can walk and mutate a `TileNode` tree:
+
+```python
+from threedtiles_writer import (
+    build_mesh_tree, iter_tile_nodes, apply_to_tiles,
+    apply_tile_transforms, bake_transform, write_tileset_tree,
+)
+
+root = build_mesh_tree(buildings, strategy="quadtree")
+
+# Set a per-tile transform from a callable (data-carrying tiles only):
+apply_tile_transforms(root, lambda node: my_matrix_for(node))
+
+# Or edit geometry / attributes in place with the general visitor:
+def edit(node):
+    node.meshes = [bake_transform(m, M) for m in node.meshes]   # move geometry
+apply_to_tiles(root, edit)
+
+write_tileset_tree(root, "out/city", version="1.1")
+```
+
+- `iter_tile_nodes(root)` — depth-first over every node.
+- `apply_to_tiles(root, fn, *, data_only=True)` — call `fn(node)` to mutate
+  geometry, attributes, and/or transform. Bounding volumes are recomputed from
+  geometry at write time, so edits are reflected automatically.
+- `apply_tile_transforms(root, fn)` — convenience: assign `node.transform` from
+  `fn(node)`. **Transforms compose down the tree** (a tile's transform is
+  relative to its parent), so for independent absolute placement build without a
+  root transform.
+- `bake_transform(mesh_or_cloud, matrix)` — return a copy with the 4×4 baked
+  into positions (and normals via inverse-transpose). Don't both bake a matrix
+  **and** set it as a tile transform — it would apply twice.
+
+---
+
+## Point clouds
+
+Point clouds use their own input model, `PointCloudData` (positions, optional
+RGB/RGBA colours, normals, and per-cloud attributes), and dedicated writers.
+3D Tiles 1.0 emits `.pnts` tiles; 3D Tiles 1.1 emits GLB tiles with a `POINTS`
+primitive (`mode = 0`, no index buffer) and the same `EXT_structural_metadata`
+used for meshes.
+
+```python
+import numpy as np
+from threedtiles_writer import PointCloudData, write_pointcloud_v1_1, ecef_transform
+
+positions = (np.random.rand(50_000, 3) * 100).astype(np.float32)
+colors    = (np.random.rand(50_000, 3) * 255).astype(np.uint8)   # RGB uint8
+
+cloud = PointCloudData(positions=positions, colors=colors, name="scan")
+
+write_pointcloud_v1_1(
+    cloud,
+    "output/pc_v11",
+    transform=ecef_transform(8.55, 47.37),   # same georeferencing as meshes
+)
+
+# 3D Tiles 1.0 (PNTS) instead:
+# write_pointcloud_v1_0(cloud, "output/pc_v10")
+```
+
+Accepted inputs: a `PointCloudData`, a bare `(n, 3)` positions array, a
+`(positions[, colors[, normals]])` tuple, a `trimesh.PointCloud` (with the
+`trimesh` extra), or a list of any of these (each list item becomes one feature
+with its own metadata row). Point-cloud tiles default to `refine="ADD"`, the
+point-cloud LOD convention.
+
+### Octree LOD tiling
+
+Large clouds are partitioned into a spatial **octree** with
+`write_pointcloud_tiled` (or `build_pointcloud_octree` if you want the
+`TileNode` tree to customise before writing). Each node keeps one representative
+point per cell of a per-node grid and pushes the rest to its eight children, so
+**every input point lands in exactly one tile** (additive refinement, no
+duplication). Geometric error is the grid cell size at each level; leaves use
+`0.0`. Tiles are streamed to disk as the octree is traversed, keeping peak
+memory close to a single tile.
+
+```python
+from threedtiles_writer import write_pointcloud_tiled
+
+points = (np.random.rand(5_000_000, 3) * 1000).astype(np.float32)
+
+write_pointcloud_tiled(
+    points,
+    "output/pc_tiled",
+    version="1.1",
+    max_points_per_tile=50_000,   # leaf budget; controls when subdivision stops
+    transform=ecef_transform(8.55, 47.37),
+)
+```
+
+> For plain large-LAS → 1.0 PNTS conversion without integrated metadata,
+> py3dtiles' native out-of-core tiler (`py3dtiles convert`) is a faster path.
+
+Coordinate convention matches the mesh writers: input positions are in the local
+tileset frame and the root `transform` places the whole tileset. Keep local
+coordinates reasonably small (the package convention) so `float32` precision is
+preserved per tile.
+
+---
+
+## 3D Gaussian splatting
+
+3D Gaussian splatting is **not** produced by this package. The 3D Tiles
+gaussian-splat representation (the `KHR_gaussian_splatting` glTF extension plus
+SPZ compression) is still an evolving, Cesium-driven convention, and a mature
+purpose-built converter already targets it. By design, splats are handled by an
+external tool rather than reimplemented here.
+
+Recommended tool —
+[`3dgs-ply-3dtiles-converter`](https://github.com/WilliamLiu-1997/3DGS-PLY-3DTiles-Converter)
+(Node.js, Apache-2.0): converts 3DGS `.ply` → 3D Tiles using
+`KHR_gaussian_splatting` + `KHR_gaussian_splatting_compression_spz_2`, declares
+top-level `3DTILES_content_gltf` so **CesiumJS** detects the splat content,
+builds adaptive k-d-tree LOD with splat simplification, and supports
+georeferencing.
+
+```bash
+npm install -g 3dgs-ply-3dtiles-converter
+
+# Basic conversion
+3dgs-ply-3dtiles-converter scene.ply output_tiles
+
+# Georeferenced placement — conceptually the same as this package's
+# ecef_transform(lon, lat, height):
+3dgs-ply-3dtiles-converter --coordinate "[47.37,8.55,400]" scene.ply output_tiles
+#   or a direct 4x4 placement matrix:
+3dgs-ply-3dtiles-converter --transform "<16 comma-separated values>" scene.ply output_tiles
+```
+
+The resulting `tileset.json` can be served alongside tilesets produced by this
+package and viewed in the same CesiumJS scene.
+
+---
+
+## API reference
+
+### `write_tileset_v1_0`
+
+```
+write_tileset_v1_0(meshes, output_dir, attributes=None, *, transform=None,
+                   up_axis="z", geometric_error=100.0, refine="REPLACE",
+                   overwrite=False)
+```
+
+Write a **3D Tiles 1.0** tileset (B3DM + Batch Table). All meshes go into a
+single tile.
+
+| Parameter         | Type                                  | Default     | Description                                   |
+| ----------------- | ------------------------------------- | ----------- | --------------------------------------------- |
+| `meshes`          | `MeshData` / list / tuple / `Trimesh` | —           | One or more meshes; each is one feature       |
+| `output_dir`      | `str` or `Path`                       | —           | Output directory (created if absent)          |
+| `attributes`      | `dict`                                | `None`      | Column-oriented metadata; one row per mesh    |
+| `transform`       | `ndarray (4,4)`                       | `None`      | Column-major ECEF placement matrix            |
+| `up_axis`         | `"z"` \| `"y"`                        | `"z"`       | Input coordinate convention                   |
+| `geometric_error` | `float`                               | `100.0`     | Geometric error in metres                     |
+| `refine`          | `"REPLACE"` \| `"ADD"`                | `"REPLACE"` | Tile refinement strategy                      |
+| `overwrite`       | `bool`                                | `False`     | Delete existing `tileset.json` before writing |
+
+Returns: `py3dtiles.tileset.TileSet`
+
+---
+
+### `write_tileset_v1_1`
+
+```
+write_tileset_v1_1(meshes, output_dir, attributes=None, *, transform=None,
+                   up_axis="z", geometric_error=100.0, refine="REPLACE",
+                   binary=True, overwrite=False)
+```
+
+Write a **3D Tiles 1.1** tileset (GLB + `EXT_mesh_features` /
+`EXT_structural_metadata`).
+
+Same signature as `write_tileset_v1_0`. Mixed/nested-object attribute columns
+are not supported in 1.1 (use explicit `list[str]`, `list[bool]`, or numpy
+arrays instead).
+
+---
+
+### `write_tileset_tree`
+
+```
+write_tileset_tree(root, output_dir, *, version="1.1", up_axis="z",
+                   binary=True, overwrite=False)
+```
+
+Write a **hierarchical** tileset from a tree of `TileNode` objects, streaming
+each tile's content to disk during traversal.
+
+| Parameter    | Type               | Default | Description                                                                        |
+| ------------ | ------------------ | ------- | ---------------------------------------------------------------------------------- |
+| `root`       | `TileNode`         | —       | Root of the input tree; its `geometric_error` is also the tileset-level error      |
+| `output_dir` | `str` or `Path`    | —       | Output directory (created if absent)                                               |
+| `version`    | `"1.0"` \| `"1.1"` | `"1.1"` | `"1.1"` → GLB tiles; `"1.0"` → B3DM tiles                                          |
+| `up_axis`    | `"z"` \| `"y"`     | `"z"`   | Input coordinate convention                                                        |
+| `binary`     | `bool`             | `True`  | `version="1.1"` only: `True` → `.glb`, `False` → `.gltf` + `.bin`. Ignored for 1.0 |
+| `overwrite`  | `bool`             | `False` | Delete existing `tileset.json` before writing                                      |
+
+Returns: `py3dtiles.tileset.TileSet`. See the
+[Hierarchical tilesets](#hierarchical-tilesets-lod-trees) section for `TileNode`
+fields and examples.
+
+---
+
+### `MeshData`
+
+```python
+@dataclass
+class MeshData:
+    vertices:    ndarray  # (n, 3) float32, z-up local coordinates
+    faces:       ndarray  # (m, 3) uint32
+    normals:     ndarray | None  # (n, 3) float32
+    uvs:         ndarray | None  # (n, 2) float32
+    material:    pygltflib.Material | None
+    texture_uri: str | None
+    name:        str | None
+```
+
+Methods:
+- `mesh.compute_normals()` → `ndarray (n, 3)` — area-weighted smooth normals
+- `mesh.with_normals()` → `MeshData` — copy with normals guaranteed to be set
+
+---
+
+### `geographic_to_geocentric`
+
+```
+geographic_to_geocentric(lat_deg, lon_deg, height_m=0.0) → ndarray
+```
+
+Convert geodetic (WGS-84) coordinates to ECEF Cartesian.  Fully vectorised:
+accepts scalars or numpy arrays of any broadcastable shape.  The last axis of
+the output contains ``[X, Y, Z]``:
+
+* scalar inputs → shape ``(3,)``
+* 1-D inputs of length *n* → shape ``(n, 3)``
+
+```python
+from threedtiles_writer import geographic_to_geocentric
+import numpy as np
+
+# Single point
+p = geographic_to_geocentric(47.37, 8.55)          # (3,) float64
+
+# Batch of points (e.g. a GPS track)
+lats = np.array([47.37, 47.38, 47.39])
+lons = np.array([ 8.55,  8.56,  8.57])
+pts  = geographic_to_geocentric(lats, lons)         # (3, 3)
+```
+
+---
+
+### `ecef_transform`
+
+```
+ecef_transform(lon_deg, lat_deg, height_m=0.0) → ndarray (4, 4)
+```
+
+Build a column-major 4×4 ECEF placement matrix for a local east-north-up frame
+at the given geodetic position.  The translation column is computed via
+`geographic_to_geocentric`.  Uses closed-form WGS-84 formulas; no external dependencies
+needed.
+
+---
+
+### `as_mesh_data`
+
+```
+as_mesh_data(obj) → MeshData
+```
+
+Convert a `trimesh.Trimesh`, `(vertices, faces)` tuple, or `MeshData` to
+`MeshData`.
+
+---
+
+### Exceptions
+
+| Exception                       | Raised when                                        |
+| ------------------------------- | -------------------------------------------------- |
+| `Tiles3dWriterError`            | Base class for all package errors                  |
+| `InvalidMeshError`              | Wrong array shapes (vertices, faces, normals, uvs) |
+| `InvalidAttributesError`        | Attribute column has wrong number of values        |
+| `UnsupportedAttributeTypeError` | Numeric array with > 4 columns                     |
+
+---
+
+## 3D Tiles spec compliance notes
+
+- **Asset version**: `"1.0"` or `"1.1"` in `tileset.json` → `asset.version`.
+- **Bounding volumes**: always axis-aligned boxes in tileset CRS (z-up).
+- **Tile transform**: column-major 4×4, encodes local ENU frame in ECEF.
+  `CESIUM_RTC` is not used.
+- **y-up / z-up**: glTF content is stored in y-up per the glTF 2.0 spec; the
+  runtime applies the y-up → z-up correction at render time.
+- **Metadata extensions** (1.1): both extensions are in `extensionsUsed` but
+  not `extensionsRequired` — renderers without metadata support still display
+  the geometry.
+- **LOD hierarchies**: explicit (non-implicit) tile trees with per-level
+  geometric error are supported via `write_tileset_tree`.
+- **Out of scope for v0.1**: implicit tiling, multiple contents per tile,
+  tileset-level metadata/groups, i3dm/pnts/cmpt, Draco / meshopt compression.
+
+---
+
+## Development
+
+```bash
+git clone https://github.com/YOUR_ORG/threedtiles-writer.git
+cd threedtiles-writer
+pip install -e ".[dev]"
+pytest
+```
+
+For conformance testing, install the [3d-tiles-validator](https://github.com/CesiumGS/3d-tiles-validator) (Node.js) and run it on your output:
+
+```bash
+npx 3d-tiles-validator --tilesetFile output/v10/tileset.json
+npx 3d-tiles-validator --tilesetFile output/v11/tileset.json
+```
+
+---
+
+## License
+
+MIT

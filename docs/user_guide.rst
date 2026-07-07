@@ -67,7 +67,8 @@ permitted by the spec).
        attributes={"height": heights},
        strategy="kdtree",              # "quadtree" | "kdtree"
        version="1.1",
-       max_per_tile=1000,              # leaf budget
+       max_mesh_per_tile=1000,              # leaf budget (building count)
+       max_size_m=500.0,                    # leaf budget (footprint extent, metres)
        transform=ecef_transform(8.55, 47.37),
    )
 
@@ -88,10 +89,27 @@ permitted by the spec).
      - density is fairly even
      - density is uneven or sparse
 
+A node keeps subdividing until it satisfies *every* budget that's set —
+whichever is more restrictive wins. ``max_mesh_per_tile`` caps building count;
+``max_size_m`` (``None`` by default) additionally caps the spatial extent of a
+tile, which matters when density is uneven — a few widely-spaced buildings
+can pass a count check yet still produce a huge tile. Both budgets are
+best-effort: a single building (or coincident centroids) that can't be split
+further is still emitted as a leaf even if it exceeds the budget.
+
 LOD is opt-in via ``lod=True``: internal nodes then carry the most prominent
 buildings (by footprint area) as a coarse ``REPLACE`` stand-in. With
 ``lod=False`` (default) internal nodes are pure grouping nodes and **all geometry
 lives in the leaves** — a good fit when buildings are already simple.
+``lod_keep`` caps how many buildings each internal node keeps (defaults to
+``max_mesh_per_tile``).
+
+An internal node's own geometric error is ``node_xy_extent * error_factor``
+(default ``error_factor=0.5``); leaves always use ``0.0``. Both
+:func:`~threedtiles_writer.build_mesh_tree` and
+:func:`~threedtiles_writer.write_mesh_tiled` also accept ``name``, a label for
+the root node used only in error messages (not written to the tile content or
+``tileset.json``).
 
 Point clouds
 ------------
@@ -126,6 +144,12 @@ refinement, no duplication):
 
    For plain large-LAS → 1.0 PNTS conversion without integrated metadata,
    py3dtiles' native out-of-core tiler (``py3dtiles convert``) is a faster path.
+
+Both :func:`~threedtiles_writer.build_pointcloud_octree` and
+:func:`~threedtiles_writer.write_pointcloud_tiled` also accept
+``grid_resolution`` (cells per axis of the per-node subsampling grid; defaults
+to roughly the cube root of ``max_points_per_tile``) and ``name`` (a root-node
+label used only in error messages).
 
 Editing the tile tree
 ---------------------

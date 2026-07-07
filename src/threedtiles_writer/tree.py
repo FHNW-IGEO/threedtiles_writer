@@ -93,7 +93,12 @@ class TileNode:
         Usually only set on the root (e.g. an ECEF matrix from
         :func:`~threedtiles_writer.ecef_transform`).
     name : str, optional
-        Human-readable label (used as the glTF mesh name for single-mesh tiles).
+        Human-readable label for this node, used only in
+        :exc:`~threedtiles_writer.Tiles3dWriterError` messages (e.g. when a
+        node has neither geometry nor children).  It is not written to the
+        tile content or ``tileset.json``.  To name the glTF mesh of a
+        single-mesh tile, set :attr:`~threedtiles_writer.MeshData.name` on the
+        mesh itself instead.
     children : dict of str to TileNode, optional
         Child nodes keyed by an arbitrary string id.  Insertion order is
         preserved in the output.

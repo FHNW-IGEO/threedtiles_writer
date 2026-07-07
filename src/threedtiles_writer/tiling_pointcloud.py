@@ -245,6 +245,7 @@ def write_pointcloud_tiled(
     max_depth: int | None = None,
     grid_resolution: int | None = None,
     transform: np.ndarray | None = None,
+    name: str | None = None,
     up_axis: Literal["z", "y"] = "z",
     binary: bool = True,
     overwrite: bool = False,
@@ -267,6 +268,8 @@ def write_pointcloud_tiled(
         Octree controls; see :func:`build_pointcloud_octree`.
     transform : numpy.ndarray, optional
         4×4 column-major placement matrix applied to the root tile.
+    name : str, optional
+        Name assigned to the root node; see :func:`build_pointcloud_octree`.
     up_axis : {"z", "y"}, optional
         Coordinate convention of the input points.
     binary : bool, optional
@@ -292,6 +295,7 @@ def write_pointcloud_tiled(
         max_depth=max_depth,
         grid_resolution=grid_resolution,
         transform=transform,
+        name=name,
     )
     return write_tileset_tree(
         root,

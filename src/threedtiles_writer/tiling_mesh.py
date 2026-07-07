@@ -19,10 +19,19 @@ Two partition strategies share all other logic:
   into 2 children.  Balances building *count* per tile; better for uneven or
   sparse density.
 
+A node keeps subdividing until it satisfies every leaf budget that's set:
+``max_mesh_per_tile`` caps building count, and the optional ``max_size_m``
+additionally caps a node's xy footprint extent — useful when density is
+uneven, since count alone can let a few widely-spaced buildings produce a
+very large tile.  Whichever budget is more restrictive for a given region
+wins; both are best-effort (a node that can't be split further is still
+emitted as a leaf even if it exceeds one).
+
 Level-of-detail is opt-in (``lod=True``): internal nodes then carry the most
 prominent buildings (by footprint area) as a coarse ``REPLACE`` representation.
 With ``lod=False`` (default) internal nodes are pure grouping nodes and **all
-geometry lives in the leaves**.
+geometry lives in the leaves**.  An internal node's own geometric error is
+``node_xy_extent * error_factor``; leaves always use ``0.0``.
 """
 from __future__ import annotations
 
@@ -158,7 +167,7 @@ def _split_kdtree(
     span = pts.max(axis=0) - pts.min(axis=0)
 
     for axis in (int(np.argmax(span)), int(np.argmin(span))):
-        order = indices[np.argsort(centroids[indices][:, axis], kind="stable")]
+        order = indices[np.argsort(pts[:, axis], kind="stable")]
         mid = len(order) // 2
         left, right = order[:mid], order[mid:]
         if len(left) > 0 and len(right) > 0:
@@ -183,7 +192,8 @@ def build_mesh_tree(
     attributes: Mapping[str, Any] | None = None,
     *,
     strategy: Strategy = "quadtree",
-    max_per_tile: int = 1000,
+    max_mesh_per_tile: int = 1000,
+    max_size_m: float | None = None,
     max_depth: int | None = None,
     lod: bool = False,
     lod_keep: int | None = None,
@@ -207,9 +217,18 @@ def build_mesh_tree(
     strategy : {"quadtree", "kdtree"}, optional
         Partition strategy.  ``"quadtree"`` (default) splits area uniformly;
         ``"kdtree"`` median-splits to balance building count per tile.
-    max_per_tile : int, optional
+    max_mesh_per_tile : int, optional
         A node becomes a leaf once it holds at most this many buildings
         (default ``1000``).
+    max_size_m : float, optional
+        A node becomes a leaf once the union of its buildings' footprint
+        AABBs spans at most this many metres along its longer xy axis.
+        ``None`` (default) disables the size check. When both
+        ``max_mesh_per_tile`` and ``max_size_m`` are set, a node keeps
+        subdividing until **both** budgets are satisfied — i.e. whichever
+        constraint is more restrictive for a given region of data wins.
+        Use this when building density is uneven (count alone can let a few
+        widely-spaced buildings produce a very large tile).
     max_depth : int, optional
         Hard cap on tree depth.  ``None`` (default) subdivides until the budget
         is met.
@@ -220,7 +239,7 @@ def build_mesh_tree(
         a coarse ``REPLACE`` representation.
     lod_keep : int, optional
         Buildings kept at each internal node when ``lod=True``.  Defaults to
-        ``max_per_tile``.
+        ``max_mesh_per_tile``.
     error_factor : float, optional
         Geometric error of an internal node = ``node_xy_extent * error_factor``
         (default ``0.5``).  Leaves use ``0.0``.
@@ -238,13 +257,21 @@ def build_mesh_tree(
     Raises
     ------
     ValueError
-        If ``strategy`` is not ``"quadtree"`` or ``"kdtree"``.
+        If ``strategy`` is not ``"quadtree"`` or ``"kdtree"``, or if ``meshes``
+        resolves to zero buildings.
+
+    Notes
+    -----
+    Both budgets are best-effort: a node that cannot be split further (e.g. a
+    single building, or coincident centroids the split strategy can't
+    separate) is still emitted as a leaf even if it exceeds
+    ``max_mesh_per_tile`` and/or ``max_size_m`` — buildings are never clipped.
 
     Examples
     --------
     >>> from threedtiles_writer import build_mesh_tree, write_tileset_tree
     >>> root = build_mesh_tree(buildings, {"height": heights}, strategy="kdtree",
-    ...                        max_per_tile=500)
+    ...                        max_mesh_per_tile=500)
     >>> ts = write_tileset_tree(root, "out/city", version="1.1")
     """
     if strategy not in _SPLITTERS:
@@ -254,16 +281,28 @@ def build_mesh_tree(
     split_fn = _SPLITTERS[strategy]
     mesh_list = normalize_mesh_input(meshes)
     n = len(mesh_list)
-    keep_n = lod_keep if lod_keep is not None else max_per_tile
+    if n == 0:
+        raise ValueError("build_mesh_tree requires at least one mesh.")
+    keep_n = lod_keep if lod_keep is not None else max_mesh_per_tile
 
-    # Per-building footprint AABB -> centroid (xy) and footprint area (prominence).
+    # Per-building footprint AABB -> centroid (xy), footprint area (prominence),
+    # and the AABB corners themselves (for the max_size_m leaf check).
     centroids = np.empty((n, 2), dtype=np.float64)
     areas = np.empty(n, dtype=np.float64)
+    foot_min = np.empty((n, 2), dtype=np.float64)
+    foot_max = np.empty((n, 2), dtype=np.float64)
     for i, mesh in enumerate(mesh_list):
         vmin = mesh.vertices.min(axis=0)
         vmax = mesh.vertices.max(axis=0)
         centroids[i] = ((vmin[:2] + vmax[:2]) / 2.0)
         areas[i] = float((vmax[0] - vmin[0]) * (vmax[1] - vmin[1]))
+        foot_min[i] = vmin[:2]
+        foot_max[i] = vmax[:2]
+
+    def _footprint_extent(indices: npt.NDArray[np.int64]) -> float:
+        """Return the longer xy side of the union of ``indices``' building AABBs."""
+        span = foot_max[indices].max(axis=0) - foot_min[indices].min(axis=0)
+        return float(span.max())
 
     def _leaf(indices: npt.NDArray[np.int64]) -> TileNode:
         """Build a leaf tile holding all buildings in ``indices``."""
@@ -288,9 +327,10 @@ def build_mesh_tree(
         level: int,
     ) -> TileNode:
         """Recursively build the subtree for the buildings in ``indices``."""
-        if len(indices) <= max_per_tile or (
-            max_depth is not None and level >= max_depth
-        ):
+        within_budget = len(indices) <= max_mesh_per_tile and (
+            max_size_m is None or _footprint_extent(indices) <= max_size_m
+        )
+        if within_budget or (max_depth is not None and level >= max_depth):
             return _leaf(indices)
 
         groups = split_fn(indices, centroids, bmin, bmax)
@@ -339,11 +379,14 @@ def write_mesh_tiled(
     *,
     strategy: Strategy = "quadtree",
     version: Literal["1.0", "1.1"] = "1.1",
-    max_per_tile: int = 1000,
+    max_mesh_per_tile: int = 1000,
+    max_size_m: float | None = None,
     max_depth: int | None = None,
     lod: bool = False,
     lod_keep: int | None = None,
+    error_factor: float = 0.5,
     transform: np.ndarray | None = None,
+    name: str | None = None,
     up_axis: Literal["z", "y"] = "z",
     binary: bool = True,
     overwrite: bool = False,
@@ -366,10 +409,12 @@ def write_mesh_tiled(
         Partition strategy (see :func:`build_mesh_tree`).
     version : {"1.0", "1.1"}, optional
         ``"1.1"`` (default) writes GLB tiles; ``"1.0"`` writes B3DM tiles.
-    max_per_tile, max_depth, lod, lod_keep : optional
+    max_mesh_per_tile, max_size_m, max_depth, lod, lod_keep, error_factor : optional
         Tiling controls; see :func:`build_mesh_tree`.
     transform : numpy.ndarray, optional
         4×4 placement matrix applied to the root tile.
+    name : str, optional
+        Name assigned to the root node; see :func:`build_mesh_tree`.
     up_axis : {"z", "y"}, optional
         Coordinate convention of the input meshes.
     binary : bool, optional
@@ -395,11 +440,14 @@ def write_mesh_tiled(
         meshes,
         attributes,
         strategy=strategy,
-        max_per_tile=max_per_tile,
+        max_mesh_per_tile=max_mesh_per_tile,
+        max_size_m=max_size_m,
         max_depth=max_depth,
         lod=lod,
         lod_keep=lod_keep,
+        error_factor=error_factor,
         transform=transform,
+        name=name,
     )
     return write_tileset_tree(
         root,

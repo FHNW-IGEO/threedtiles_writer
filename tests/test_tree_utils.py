@@ -21,14 +21,14 @@ def _leaves(root):
 
 
 def test_iter_visits_every_node(scattered_buildings):
-    root = build_mesh_tree(scattered_buildings["meshes"], max_per_tile=100)
+    root = build_mesh_tree(scattered_buildings["meshes"], max_mesh_per_tile=100)
     nodes = list(iter_tile_nodes(root))
     # No duplicates, and count matches a manual recursive count.
     assert len(nodes) == len(set(id(n) for n in nodes))
 
 
 def test_apply_to_tiles_data_only(scattered_buildings):
-    root = build_mesh_tree(scattered_buildings["meshes"], max_per_tile=100)
+    root = build_mesh_tree(scattered_buildings["meshes"], max_mesh_per_tile=100)
     visited = []
     apply_to_tiles(root, lambda n: visited.append(n), data_only=True)
     assert all(n.has_geometry() for n in visited)
@@ -37,7 +37,7 @@ def test_apply_to_tiles_data_only(scattered_buildings):
 
 
 def test_apply_to_tiles_can_mutate_geometry(scattered_buildings):
-    root = build_mesh_tree(scattered_buildings["meshes"], max_per_tile=100)
+    root = build_mesh_tree(scattered_buildings["meshes"], max_mesh_per_tile=100)
     leaf = _leaves(root)[0]
     before = leaf.meshes[0].vertices.copy()
 
@@ -50,7 +50,7 @@ def test_apply_to_tiles_can_mutate_geometry(scattered_buildings):
 
 
 def test_apply_tile_transforms_sets_only_data_nodes(scattered_buildings):
-    root = build_mesh_tree(scattered_buildings["meshes"], max_per_tile=100)
+    root = build_mesh_tree(scattered_buildings["meshes"], max_mesh_per_tile=100)
     m = np.eye(4)
     m[:3, 3] = [1, 2, 3]
     apply_tile_transforms(root, lambda n: m)
@@ -62,13 +62,13 @@ def test_apply_tile_transforms_sets_only_data_nodes(scattered_buildings):
 
 
 def test_apply_tile_transforms_none_skips(scattered_buildings):
-    root = build_mesh_tree(scattered_buildings["meshes"], max_per_tile=100)
+    root = build_mesh_tree(scattered_buildings["meshes"], max_mesh_per_tile=100)
     apply_tile_transforms(root, lambda n: None)
     assert all(n.transform is None for n in iter_tile_nodes(root))
 
 
 def test_transform_appears_in_written_tileset(tmp_path, scattered_buildings):
-    root = build_mesh_tree(scattered_buildings["meshes"], max_per_tile=100)
+    root = build_mesh_tree(scattered_buildings["meshes"], max_mesh_per_tile=100)
     m = np.eye(4)
     m[:3, 3] = [5, 6, 7]
     apply_tile_transforms(root, lambda n: m)

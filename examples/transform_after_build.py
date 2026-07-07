@@ -49,7 +49,7 @@ def main() -> None:
     buildings = [box(0, 0, 12), box(40, 10, 8), box(15, 60, 20), box(80, 75, 15)]
 
     # 1. Build the tile tree (nothing written yet).
-    root = build_mesh_tree(buildings, strategy="quadtree", max_per_tile=2)
+    root = build_mesh_tree(buildings, strategy="quadtree", max_mesh_per_tile=2)
 
     # 2. Define a transform to bake into the geometry:
     #    lift everything 100 m and scale heights x2 (non-uniform scale in z).

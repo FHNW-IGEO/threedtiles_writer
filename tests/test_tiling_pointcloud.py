@@ -84,3 +84,13 @@ def test_write_tiled_v10(tmp_path, clustered_cloud):
         clustered_cloud, tmp_path, version="1.0", max_points_per_tile=5000, overwrite=True
     )
     assert len(list((tmp_path / "tiles").glob("*.pnts"))) > 1
+
+
+def test_write_pointcloud_tiled_accepts_name(tmp_path, clustered_cloud):
+    # write_pointcloud_tiled is documented as a convenience wrapper around
+    # build_pointcloud_octree; name must reach the builder, not raise a
+    # TypeError for an unexpected keyword.
+    write_pointcloud_tiled(
+        clustered_cloud, tmp_path, max_points_per_tile=5000, name="scan", overwrite=True,
+    )
+    assert (tmp_path / "tileset.json").exists()

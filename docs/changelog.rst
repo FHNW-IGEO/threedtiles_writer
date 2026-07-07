@@ -15,8 +15,9 @@ Initial release.
   numeric / string / boolean attributes.
 * Point-cloud writers for 3D Tiles 1.0 (PNTS) and 1.1 (glTF ``POINTS``), plus an
   octree LOD tiler (:func:`~threedtiles_writer.write_pointcloud_tiled`).
-* Building mesh tiler with quadtree and k-d tree strategies and an optional LOD
-  toggle (:func:`~threedtiles_writer.build_mesh_tree` /
+* Building mesh tiler with quadtree and k-d tree strategies, a count
+  (``max_mesh_per_tile``) and spatial-extent (``max_size_m``) leaf budget, and
+  an optional LOD toggle (:func:`~threedtiles_writer.build_mesh_tree` /
   :func:`~threedtiles_writer.write_mesh_tiled`).
 * Hierarchical tree writer (:func:`~threedtiles_writer.write_tileset_tree`) with
   streaming, low-memory tile writing.

@@ -35,9 +35,6 @@ Some input adapters and ingestion helpers require extra dependencies:
    * - ``trimesh``
      - ``trimesh``
      - ``trimesh.Trimesh`` / ``trimesh.PointCloud`` input adapters
-   * - ``geo``
-     - ``pyproj``
-     - alternative ``ecef_transform`` backend
    * - ``las``
      - ``laspy``
      - LAS / LAZ point-cloud ingestion

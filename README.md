@@ -39,8 +39,8 @@ pip install threedtiles-writer
 ### From source
 
 ```bash
-git clone https://github.com/YOUR_ORG/threedtiles-writer.git
-cd threedtiles-writer
+git clone https://github.com/FHNW-IGEO/threedtiles_writer.git
+cd threedtiles_writer
 pip install -e .
 ```
 
@@ -48,7 +48,6 @@ pip install -e .
 
 ```bash
 pip install threedtiles-writer[trimesh]   # trimesh.Trimesh / trimesh.PointCloud input adapter
-pip install threedtiles-writer[geo]       # pyproj (alternative ecef_transform backend)
 pip install threedtiles-writer[las]       # laspy (LAS/LAZ point-cloud ingestion)
 pip install threedtiles-writer[ply]       # plyfile (PLY point-cloud ingestion)
 pip install threedtiles-writer[dev]       # pytest + all extras
@@ -365,7 +364,8 @@ write_mesh_tiled(
     attributes={"height": heights, "function": functions},  # one value per building
     strategy="kdtree",               # "quadtree" | "kdtree"
     version="1.1",                   # or "1.0"
-    max_per_tile=1000,               # leaf budget
+    max_mesh_per_tile=1000,               # leaf budget (building count)
+    max_size_m=500.0,                     # leaf budget (footprint extent, metres)
     transform=ecef_transform(8.55, 47.37),
 )
 ```
@@ -378,11 +378,36 @@ write_mesh_tiled(
 | Balances  | area — uniform, addressable tiles                   | building **count** per tile         |
 | Pick when | density is fairly even / you want addressable tiles | density is uneven or sparse         |
 
+**Leaf budgets:** a node keeps subdividing until it satisfies *every* budget
+that's set — whichever is more restrictive for a given region wins:
+
+- `max_mesh_per_tile` (default `1000`) caps building **count**.
+- `max_size_m` (default `None`, disabled) caps the **spatial extent** (the
+  longer xy side of the union of the node's building footprints), in metres.
+  Building count alone can be misleading with uneven density — a handful of
+  widely-spaced buildings pass a count check easily but can still produce a
+  huge tile — so set `max_size_m` too when your data isn't uniformly dense.
+
+Both budgets are best-effort: a single building (or a set of buildings whose
+centroids coincide) that can't be split further is still emitted as a leaf
+even if it exceeds one or both budgets — buildings are never clipped.
+
 **LOD** is opt-in via `lod=True`: internal nodes then carry the most prominent
 buildings (by footprint area) as a coarse `REPLACE` stand-in, replaced by the
 full detail on refinement. With `lod=False` (default) internal nodes are pure
 grouping nodes and **all geometry lives in the leaves** — a good fit when
-buildings are already simple.
+buildings are already simple. `lod_keep` caps how many buildings each internal
+node keeps (defaults to `max_mesh_per_tile`).
+
+An internal node's own **geometric error** is `node_xy_extent * error_factor`
+(default `error_factor=0.5`); raise it to make the viewer switch to full detail
+sooner, lower it to hold the coarser representation longer. Leaves always use
+`0.0`.
+
+Both `build_mesh_tree` and `write_mesh_tiled` also accept `name`, a label
+assigned to the root `TileNode` — it only appears in error messages if a node
+ends up with neither geometry nor children, it is not written to the tile
+content or `tileset.json`.
 
 Use `build_mesh_tree(...)` instead of `write_mesh_tiled` when you want the
 `TileNode` tree to edit (see *Editing the tile tree*) before writing.
@@ -510,6 +535,12 @@ write_pointcloud_tiled(
 
 > For plain large-LAS → 1.0 PNTS conversion without integrated metadata,
 > py3dtiles' native out-of-core tiler (`py3dtiles convert`) is a faster path.
+
+Both `build_pointcloud_octree` and `write_pointcloud_tiled` also accept `name`
+(a label for the root `TileNode`, used only in error messages — not written to
+the tile content or `tileset.json`) and `grid_resolution` (cells per axis of
+the per-node subsampling grid; defaults to roughly the cube root of
+`max_points_per_tile`).
 
 Coordinate convention matches the mesh writers: input positions are in the local
 tileset frame and the root `transform` places the whole tileset. Keep local
@@ -726,8 +757,8 @@ Convert a `trimesh.Trimesh`, `(vertices, faces)` tuple, or `MeshData` to
 ## Development
 
 ```bash
-git clone https://github.com/YOUR_ORG/threedtiles-writer.git
-cd threedtiles-writer
+git clone https://github.com/FHNW-IGEO/threedtiles_writer.git
+cd threedtiles_writer
 pip install -e ".[dev]"
 pytest
 ```
@@ -743,4 +774,4 @@ npx 3d-tiles-validator --tilesetFile output/v11/tileset.json
 
 ## License
 
-MIT
+[MIT](LICENSE)

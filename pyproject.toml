@@ -9,9 +9,17 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Jonas Meyer" }]
-keywords = ["3d-tiles", "gltf", "b3dm", "cesium", "geospatial", "mesh", "tileset"]
+keywords = [
+    "3d-tiles",
+    "gltf",
+    "b3dm",
+    "cesium",
+    "geospatial",
+    "mesh",
+    "tileset",
+]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: MIT License",
@@ -23,23 +31,18 @@ classifiers = [
     "Topic :: Multimedia :: Graphics :: 3D Modeling",
     "Typing :: Typed",
 ]
-dependencies = [
-    "py3dtiles==12.1.*",
-    "numpy",
-    "pygltflib",
-]
+dependencies = ["py3dtiles==12.1.*", "numpy", "pygltflib"]
 dynamic = ["version"]
 
 [project.optional-dependencies]
 trimesh = ["trimesh"]
-geo = ["pyproj"]
 las = ["laspy"]
 ply = ["plyfile"]
-dev = ["pytest", "pytest-cov", "trimesh", "pyproj"]
+dev = ["pytest", "pytest-cov", "trimesh"]
 
 [project.urls]
-Source = "https://github.com/YOUR_ORG/threedtiles-writer"
-"Bug Tracker" = "https://github.com/YOUR_ORG/threedtiles-writer/issues"
+Source = "https://github.com/FHNW-IGEO/threedtiles_writer"
+"Bug Tracker" = "https://github.com/FHNW-IGEO/threedtiles_writer/issues"
 
 [tool.setuptools.dynamic]
 version = { attr = "threedtiles_writer.__version__" }

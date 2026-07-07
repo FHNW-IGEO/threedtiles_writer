@@ -13,8 +13,8 @@ def two_subtilesets(tmp_path, scattered_buildings):
     meshes = scattered_buildings["meshes"]
     east = tmp_path / "east"
     west = tmp_path / "west"
-    write_mesh_tiled(meshes[: len(meshes) // 2], east, version="1.1", max_per_tile=100, overwrite=True)
-    write_mesh_tiled(meshes[len(meshes) // 2:], west, version="1.1", max_per_tile=100, overwrite=True)
+    write_mesh_tiled(meshes[: len(meshes) // 2], east, version="1.1", max_mesh_per_tile=100, overwrite=True)
+    write_mesh_tiled(meshes[len(meshes) // 2:], west, version="1.1", max_mesh_per_tile=100, overwrite=True)
     return tmp_path, east / "tileset.json", west / "tileset.json"
 
 

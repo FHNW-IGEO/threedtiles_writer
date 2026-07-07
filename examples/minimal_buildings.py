@@ -55,7 +55,7 @@ def main() -> None:
         attributes,
         strategy="quadtree",                      # or "kdtree"
         version="1.1",                            # or "1.0" for B3DM tiles
-        max_per_tile=2,                           # tiny so this small set subdivides
+        max_mesh_per_tile=2,                           # tiny so this small set subdivides
         transform=ecef_transform(8.55, 47.37),    # near Zurich; drop for local coords
         overwrite=True,
     )

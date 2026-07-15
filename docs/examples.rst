@@ -71,7 +71,7 @@ writing (``examples/transform_after_build.py``):
    ], dtype=np.float64)
 
    def transform_tile(node):
-       node.meshes = [bake_transform(m, matrix) for m in node.meshes]
+       node.content.meshes = [bake_transform(m, matrix) for m in node.content.meshes]
 
    apply_to_tiles(root, transform_tile)         # data_only=True by default
    write_tileset_tree(root, "output/city_transformed", version="1.1", overwrite=True)
@@ -110,13 +110,13 @@ node per district, a lazily-loaded building, and a georeferenced root
 
    # Leaves: finest LOD, geometric_error = 0. building_A/B use eager geometry;
    # building_C uses a LAZY loader, evaluated only when the node is visited.
-   building_a = TileNode(geometric_error=0.0, meshes=make_box(0.0),
-                         attributes={"name": ["building_A"]})
-   building_b = TileNode(geometric_error=0.0, meshes=make_box(3.0),
-                         attributes={"name": ["building_B"]})
-   building_c = TileNode(geometric_error=0.0,
-                         load=lambda: make_box(20.0, size=2.0),
-                         attributes={"name": ["building_C"]})
+   building_a = TileNode.mesh(geometric_error=0.0, meshes=make_box(0.0),
+                              attributes={"name": ["building_A"]})
+   building_b = TileNode.mesh(geometric_error=0.0, meshes=make_box(3.0),
+                              attributes={"name": ["building_B"]})
+   building_c = TileNode.mesh(geometric_error=0.0,
+                              load=lambda: make_box(20.0, size=2.0),
+                              attributes={"name": ["building_C"]})
 
    # Grouping nodes: no geometry, only children -- bounding volumes are
    # computed automatically from their children.

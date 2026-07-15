@@ -32,34 +32,28 @@ import numpy as np
 from py3dtiles.tileset import Tile, TileSet
 
 from .attributes import validate_and_classify
-from .exceptions import Tiles3dWriterError, UnsupportedVersionError
-from .mesh import MeshData, MeshLike, normalize_mesh_input
-from .pointcloud import (
-    PointCloudData,
-    PointCloudLike,
-    normalize_pointcloud_input,
-)
-from .tiling import SUPPORTED_VERSIONS, to_spec_version
-from .writer_pnts import write_pnts_content
-from .writer_points_glb import write_points_glb_content
-from .writer_v10 import write_b3dm_content
-from .writer_v11 import write_glb_content
+from .content import MeshContent, PointCloudContent, TileContent
+from .exceptions import Tiles3dWriterError
+from .mesh import MeshData
+from .pointcloud import PointCloudData
+from .tiling import to_spec_version
 
 Version = Literal["1.0", "1.1"]
 Refine = Literal["REPLACE", "ADD"]
 UpAxis = Literal["z", "y"]
 
 
-@dataclass
+@dataclass(eq=False)
 class TileNode:
     """One node in an input tile tree.
 
     A node may carry geometry (becoming a content tile), act as a pure grouping
-    node (no geometry, only children), or both.  Geometry is either **mesh**
-    content (:attr:`meshes`, eager, or :attr:`load`, lazy) or **point-cloud**
-    content (:attr:`pointclouds`); a single node carries one kind, not both.
-    When :attr:`meshes` and :attr:`load` are both given, :attr:`load` wins and is
-    the only one evaluated.
+    node (no geometry, only children), or both.  Geometry is held as a single
+    :class:`~threedtiles_writer.TileContent` payload (:attr:`content`) -- e.g.
+    :class:`~threedtiles_writer.MeshContent` (eager or, via its ``load``
+    field, lazy) or :class:`~threedtiles_writer.PointCloudContent`.  Use the
+    :meth:`mesh` / :meth:`pointcloud` classmethods for concise construction
+    instead of building a :class:`~threedtiles_writer.TileContent` by hand.
 
     Parameters
     ----------
@@ -67,24 +61,14 @@ class TileNode:
         Geometric error (in metres) written to this tile.  Supplied by the
         source data; it is the error incurred if this tile is rendered instead
         of refining to its children.  Leaf tiles typically use ``0.0``.
-    meshes : MeshData or list of MeshData or tuple, optional
-        Eager mesh geometry.  Each mesh becomes one feature (one ``_BATCHID`` /
-        ``_FEATURE_ID_0``).  Accepts anything
-        :func:`~threedtiles_writer.normalize_mesh_input` understands.
-    pointclouds : PointCloudData or list or tuple, optional
-        Point-cloud content for this tile.  Each cloud becomes one feature.
-        Accepts anything :func:`~threedtiles_writer.normalize_pointcloud_input`
-        understands.  Mutually exclusive with :attr:`meshes` / :attr:`load`;
-        selects the PNTS (1.0) or glTF ``POINTS`` (1.1) content writer.
-    load : callable, optional
-        Lazy mesh geometry: a zero-argument callable returning the same kinds of
-        value as :attr:`meshes`.  Invoked exactly once, when the node is
-        visited; its result is written and then dropped.  Preferred over
-        :attr:`meshes` when both are set.
+    content : TileContent, optional
+        This node's geometry payload, or ``None`` for a pure grouping node.
+        See :meth:`mesh` and :meth:`pointcloud` for the common ways to build
+        one.
     attributes : Mapping[str, array-like], optional
         Node-local attribute columns.  Each value must have exactly as many
-        elements as the node has features (meshes or point clouds).  Same type
-        rules as the flat writers.
+        elements as the node has features (as returned by
+        ``content.resolve()``).  Same type rules as the flat writers.
     refine : {"REPLACE", "ADD"}, optional
         Refinement strategy for this tile.  ``None`` (default) is treated as
         ``"REPLACE"`` at write time.
@@ -110,14 +94,93 @@ class TileNode:
     """
 
     geometric_error: float
-    meshes: MeshLike | list[MeshLike] | None = None
-    pointclouds: PointCloudLike | list[PointCloudLike] | None = None
-    load: Callable[[], MeshLike | list[MeshLike]] | None = None
+    content: TileContent | None = None
     attributes: Mapping[str, Any] | None = None
     refine: Refine | None = None
     transform: np.ndarray | None = None
     name: str | None = None
     children: dict[str, "TileNode"] = field(default_factory=dict)
+
+    @classmethod
+    def mesh(
+        cls,
+        geometric_error: float,
+        meshes: MeshData | list[MeshData] | None = None,
+        load: Callable[[], MeshData | list[MeshData]] | None = None,
+        *,
+        attributes: Mapping[str, Any] | None = None,
+        refine: Refine | None = None,
+        transform: np.ndarray | None = None,
+        name: str | None = None,
+        children: dict[str, "TileNode"] | None = None,
+    ) -> "TileNode":
+        """Build a node carrying :class:`~threedtiles_writer.MeshContent`.
+
+        Convenience constructor equivalent to
+        ``TileNode(geometric_error, content=MeshContent(meshes, load), ...)``.
+
+        Parameters
+        ----------
+        geometric_error : float
+            See :attr:`TileNode.geometric_error`.
+        meshes, load : optional
+            See :class:`~threedtiles_writer.MeshContent`.
+        attributes, refine, transform, name, children : optional
+            See :class:`TileNode`.
+
+        Returns
+        -------
+        TileNode
+        """
+        return cls(
+            geometric_error,
+            content=MeshContent(meshes=meshes, load=load),
+            attributes=attributes,
+            refine=refine,
+            transform=transform,
+            name=name,
+            children=children if children is not None else {},
+        )
+
+    @classmethod
+    def pointcloud(
+        cls,
+        geometric_error: float,
+        pointclouds: PointCloudData | list[PointCloudData] | None = None,
+        *,
+        attributes: Mapping[str, Any] | None = None,
+        refine: Refine | None = None,
+        transform: np.ndarray | None = None,
+        name: str | None = None,
+        children: dict[str, "TileNode"] | None = None,
+    ) -> "TileNode":
+        """Build a node carrying :class:`~threedtiles_writer.PointCloudContent`.
+
+        Convenience constructor equivalent to
+        ``TileNode(geometric_error, content=PointCloudContent(pointclouds), ...)``.
+
+        Parameters
+        ----------
+        geometric_error : float
+            See :attr:`TileNode.geometric_error`.
+        pointclouds : optional
+            See :class:`~threedtiles_writer.PointCloudContent`.
+        attributes, refine, transform, name, children : optional
+            See :class:`TileNode`.
+
+        Returns
+        -------
+        TileNode
+        """
+        return cls(
+            geometric_error,
+            content=PointCloudContent(pointclouds=pointclouds),
+            attributes=attributes,
+            refine=refine,
+            transform=transform,
+            name=name,
+            children=children if children is not None else {},
+        )
 
     def has_geometry(self) -> bool:
         """Return ``True`` if this node produces a content tile.
@@ -125,54 +188,9 @@ class TileNode:
         Returns
         -------
         bool
-            ``True`` when :attr:`meshes`, :attr:`pointclouds`, or :attr:`load`
-            is set.
+            ``True`` when :attr:`content` is set.
         """
-        return (
-            self.meshes is not None
-            or self.pointclouds is not None
-            or self.load is not None
-        )
-
-    def is_pointcloud(self) -> bool:
-        """Return ``True`` if this node carries point-cloud (not mesh) content.
-
-        Returns
-        -------
-        bool
-            ``True`` when :attr:`pointclouds` is set.
-        """
-        return self.pointclouds is not None
-
-    def resolve_meshes(self) -> list[MeshData]:
-        """Resolve this node's geometry to a list of :class:`~threedtiles_writer.MeshData`.
-
-        Evaluates :attr:`load` if present (preferred), otherwise normalises
-        :attr:`meshes`.
-
-        Returns
-        -------
-        list of MeshData
-            One entry per feature; empty when the node has no mesh geometry.
-        """
-        if self.load is not None:
-            return normalize_mesh_input(self.load())
-        if self.meshes is not None:
-            return normalize_mesh_input(self.meshes)
-        return []
-
-    def resolve_pointclouds(self) -> list[PointCloudData]:
-        """Resolve this node's point-cloud content to a list of :class:`PointCloudData`.
-
-        Returns
-        -------
-        list of PointCloudData
-            One entry per feature; empty when the node has no point-cloud
-            content.
-        """
-        if self.pointclouds is not None:
-            return normalize_pointcloud_input(self.pointclouds)
-        return []
+        return self.content is not None
 
 
 @dataclass(frozen=True)
@@ -204,46 +222,17 @@ class _TreeContext:
     counter: "itertools.count[int]"
 
 
-def _content_extension(version: Version, binary: bool, pointcloud: bool) -> str:
-    """Return the tile-content file extension for a spec version and content kind.
-
-    Parameters
-    ----------
-    version : {"1.0", "1.1"}
-        Output spec version.
-    binary : bool
-        For ``version="1.1"`` only: ``True`` selects ``.glb``, ``False``
-        selects ``.gltf``.  Ignored for ``version="1.0"``.
-    pointcloud : bool
-        ``True`` for point-cloud content (``.pnts`` in 1.0), ``False`` for mesh
-        content (``.b3dm`` in 1.0).  Both kinds use glTF in 1.1.
-
-    Returns
-    -------
-    str
-        ``".glb"`` / ``".gltf"`` for 1.1; ``".pnts"`` (point cloud) or
-        ``".b3dm"`` (mesh) for 1.0.
-
-    Raises
-    ------
-    UnsupportedVersionError
-        If ``version`` is not ``"1.0"`` or ``"1.1"``.
-    """
-    if version == "1.1":
-        return ".glb" if binary else ".gltf"
-    if version == "1.0":
-        return ".pnts" if pointcloud else ".b3dm"
-    raise UnsupportedVersionError(
-        f"Unsupported 3D Tiles version {version!r}; expected one of {SUPPORTED_VERSIONS}."
-    )
-
-
 def _write_content(
     ctx: _TreeContext,
     node: TileNode,
     out_path: Path,
 ) -> tuple[Any, str]:
-    """Resolve ``node``'s geometry, dispatch to the content writer, and return its result.
+    """Resolve ``node``'s geometry, dispatch to its content writer, and return its result.
+
+    All content-kind-specific behaviour (extension, resolution, writer
+    dispatch) lives on ``node.content`` itself; this function only supplies
+    the traversal-wide context (spec version, up-axis) and validates
+    attributes against the resolved feature count.
 
     Parameters
     ----------
@@ -269,40 +258,17 @@ def _write_content(
     Tiles3dWriterError
         If the node's geometry resolves to zero features.
     """
-    ext = _content_extension(ctx.version, ctx.binary, node.is_pointcloud())
+    content = node.content
+    ext = content.extension(ctx.version, ctx.binary)
     path = out_path.with_suffix(ext)
 
-    if node.is_pointcloud():
-        clouds = node.resolve_pointclouds()
-        if not clouds:
-            raise Tiles3dWriterError(
-                f"Tile node {node.name or '<unnamed>'!r} resolved to zero point clouds."
-            )
-        columns = validate_and_classify(node.attributes or {}, len(clouds))
-        if ctx.version == "1.1":
-            bv = write_points_glb_content(clouds, columns, ctx.up_axis, path)
-        elif ctx.version == "1.0":
-            bv = write_pnts_content(clouds, columns, ctx.up_axis, path)
-        else:
-            raise UnsupportedVersionError(
-                f"Unsupported 3D Tiles version {ctx.version!r}; expected one of {SUPPORTED_VERSIONS}."
-            )
-        return bv, ext
-
-    meshes = node.resolve_meshes()
-    if not meshes:
+    features = content.resolve()
+    if not features:
         raise Tiles3dWriterError(
-            f"Tile node {node.name or '<unnamed>'!r} resolved to zero meshes."
+            f"Tile node {node.name or '<unnamed>'!r} resolved to zero {content.label}."
         )
-    columns = validate_and_classify(node.attributes or {}, len(meshes))
-    if ctx.version == "1.1":
-        bv = write_glb_content(meshes, columns, ctx.up_axis, path)
-    elif ctx.version == "1.0":
-        bv = write_b3dm_content(meshes, columns, ctx.up_axis, path)
-    else:
-        raise UnsupportedVersionError(
-            f"Unsupported 3D Tiles version {ctx.version!r}; expected one of {SUPPORTED_VERSIONS}."
-        )
+    columns = validate_and_classify(node.attributes or {}, len(features))
+    bv = content.write(features, columns, ctx.up_axis, path, ctx.version)
     return bv, ext
 
 
@@ -417,7 +383,7 @@ def write_tileset_tree(
     --------
     >>> import numpy as np
     >>> from threedtiles_writer import MeshData, TileNode, write_tileset_tree
-    >>> leaf = TileNode(
+    >>> leaf = TileNode.mesh(
     ...     geometric_error=0.0,
     ...     meshes=MeshData(
     ...         vertices=np.array([[0,0,0],[1,0,0],[0.5,1,0],[0.5,0.5,1]], np.float32),
@@ -495,9 +461,10 @@ def apply_to_tiles(
     """Walk the tree and call ``fn`` on each node, for arbitrary in-place editing.
 
     ``fn`` receives the live :class:`TileNode` and may mutate it however it
-    likes — geometry (:attr:`~TileNode.meshes` / :attr:`~TileNode.pointclouds`),
-    :attr:`~TileNode.attributes`, and/or :attr:`~TileNode.transform`.  The return
-    value is ignored.
+    likes — geometry (e.g. :attr:`~threedtiles_writer.MeshContent.meshes` /
+    :attr:`~threedtiles_writer.PointCloudContent.pointclouds` on
+    :attr:`~TileNode.content`), :attr:`~TileNode.attributes`, and/or
+    :attr:`~TileNode.transform`.  The return value is ignored.
 
     Bounding volumes are (re)computed from the node's geometry at write time, so
     geometry edits made here are reflected in the output automatically; you do

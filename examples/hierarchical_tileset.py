@@ -57,7 +57,7 @@ def make_box(offset: float, size: float = 1.0) -> MeshData:
 def build_tree() -> TileNode:
     """Assemble the input tile tree."""
     # --- Leaves: finest LOD, geometric_error = 0 -------------------------
-    building_a = TileNode(
+    building_a = TileNode.mesh(
         geometric_error=0.0,
         meshes=make_box(0.0),
         attributes={
@@ -66,7 +66,7 @@ def build_tree() -> TileNode:
             "floors": np.array([4], dtype=np.int32),
         },
     )
-    building_b = TileNode(
+    building_b = TileNode.mesh(
         geometric_error=0.0,
         meshes=make_box(3.0),
         attributes={
@@ -83,7 +83,7 @@ def build_tree() -> TileNode:
         print("    [lazy] loading building_C geometry on demand")
         return make_box(20.0, size=2.0)
 
-    building_c = TileNode(
+    building_c = TileNode.mesh(
         geometric_error=0.0,
         load=load_building_c,
         attributes={

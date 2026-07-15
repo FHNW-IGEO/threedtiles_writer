@@ -284,10 +284,10 @@ def box(offset: float) -> MeshData:
     return MeshData(vertices=v, faces=f)
 
 # Leaves carry the finest geometry (geometric_error = 0).
-leaf_a = TileNode(geometric_error=0.0, meshes=box(0.0),
-                  attributes={"name": ["building_A"]})
-leaf_b = TileNode(geometric_error=0.0, meshes=box(10.0),
-                  attributes={"name": ["building_B"]})
+leaf_a = TileNode.mesh(geometric_error=0.0, meshes=box(0.0),
+                       attributes={"name": ["building_A"]})
+leaf_b = TileNode.mesh(geometric_error=0.0, meshes=box(10.0),
+                       attributes={"name": ["building_B"]})
 
 # A grouping node (no geometry) refines into its children; its bounding volume
 # is computed automatically from them.
@@ -314,16 +314,25 @@ output/tree/
 
 ### `TileNode`
 
-| Field             | Type                   | Default     | Description                                                                                                                   |
-| ----------------- | ---------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `geometric_error` | `float`                | —           | Error if this tile renders instead of refining to children; leaves typically `0.0`                                            |
-| `meshes`          | mesh / list / tuple    | `None`      | **Eager** geometry; each mesh is one feature                                                                                  |
-| `load`            | `() -> meshes`         | `None`      | **Lazy** geometry: a callable invoked once when the node is visited, then released. Preferred over `meshes` when both are set |
-| `attributes`      | `dict`                 | `None`      | Node-local columns; one value per mesh (same rules as the flat writers)                                                       |
-| `refine`          | `"REPLACE"` \| `"ADD"` | `"REPLACE"` | Refinement strategy for this tile                                                                                             |
-| `transform`       | `ndarray (4,4)`        | `None`      | Per-node placement matrix in the parent's frame (usually only the root)                                                       |
-| `name`            | `str`                  | `None`      | Optional label                                                                                                                |
-| `children`        | `dict[str, TileNode]`  | `{}`        | Child nodes, keyed by an arbitrary id; insertion order preserved                                                              |
+A node's geometry is a single `content` payload — a `MeshContent` or
+`PointCloudContent` (see [`content.py`](src/threedtiles_writer/content.py)) —
+or `None` for a pure grouping node. Use the `TileNode.mesh(...)` /
+`TileNode.pointcloud(...)` classmethods instead of building `content` by hand:
+
+| Field             | Type                   | Default     | Description                                                                          |
+| ----------------- | ---------------------- | ----------- | ------------------------------------------------------------------------------------ |
+| `geometric_error` | `float`                | —           | Error if this tile renders instead of refining to children; leaves typically `0.0`   |
+| `content`         | `TileContent`          | `None`      | This node's geometry payload; `None` for a grouping node                              |
+| `attributes`      | `dict`                 | `None`      | Node-local columns; one value per feature (same rules as the flat writers)           |
+| `refine`          | `"REPLACE"` \| `"ADD"` | `"REPLACE"` | Refinement strategy for this tile                                                    |
+| `transform`       | `ndarray (4,4)`        | `None`      | Per-node placement matrix in the parent's frame (usually only the root)              |
+| `name`            | `str`                  | `None`      | Optional label                                                                        |
+| `children`        | `dict[str, TileNode]`  | `{}`        | Child nodes, keyed by an arbitrary id; insertion order preserved                     |
+
+`TileNode.mesh(geometric_error, meshes=None, load=None, ...)` takes eager
+`meshes` and/or a lazy `load` callable (see below); `TileNode.pointcloud(geometric_error, pointclouds=None, ...)`
+takes point-cloud content. Both accept the same `attributes` / `refine` /
+`transform` / `name` / `children` keywords as `TileNode` itself.
 
 A node may carry geometry, act as a pure grouping node (only children), or
 both (its own coarse-LOD content **and** finer children). A node with neither
@@ -331,17 +340,17 @@ geometry nor children raises `Tiles3dWriterError`.
 
 ### Lazy loading for large datasets
 
-When geometry lives on disk or in a database, give each node a `load` callable
-instead of materialising every mesh up front. The writer evaluates it exactly
-once, writes the tile, and drops the result before moving on — keeping peak
-memory close to a single tile's geometry:
+When geometry lives on disk or in a database, give `TileNode.mesh` a `load`
+callable instead of materialising every mesh up front. The writer evaluates it
+exactly once, writes the tile, and drops the result before moving on — keeping
+peak memory close to a single tile's geometry:
 
 ```python
 def load_tile_42():
     verts, faces = read_mesh_from_disk("tile_42.bin")   # only runs when visited
     return MeshData(vertices=verts, faces=faces)
 
-node = TileNode(geometric_error=0.0, load=load_tile_42)
+node = TileNode.mesh(geometric_error=0.0, load=load_tile_42)
 ```
 
 ---
@@ -455,7 +464,7 @@ apply_tile_transforms(root, lambda node: my_matrix_for(node))
 
 # Or edit geometry / attributes in place with the general visitor:
 def edit(node):
-    node.meshes = [bake_transform(m, M) for m in node.meshes]   # move geometry
+    node.content.meshes = [bake_transform(m, M) for m in node.content.meshes]   # move geometry
 apply_to_tiles(root, edit)
 
 write_tileset_tree(root, "out/city", version="1.1")

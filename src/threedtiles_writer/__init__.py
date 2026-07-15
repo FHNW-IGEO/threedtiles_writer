@@ -15,6 +15,7 @@ from .pointcloud import (
     as_pointcloud_data,
     normalize_pointcloud_input,
 )
+from .content import MeshContent, PointCloudContent, TileContent
 from .transforms import ecef_transform, geographic_to_geocentric, identity_transform
 from .tree import (
     TileNode,
@@ -49,6 +50,9 @@ __all__ = [
     "write_mesh_tiled",
     "write_external_index",
     "TileNode",
+    "TileContent",
+    "MeshContent",
+    "PointCloudContent",
     "write_tileset_tree",
     "iter_tile_nodes",
     "apply_to_tiles",

@@ -45,6 +45,9 @@ from ``threedtiles_writer``.
    :nosignatures:
 
    TileNode
+   TileContent
+   MeshContent
+   PointCloudContent
    write_tileset_tree
    iter_tile_nodes
    apply_to_tiles

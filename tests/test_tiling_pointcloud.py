@@ -15,9 +15,9 @@ def _walk(node):
 
 def _total_points(root):
     return sum(
-        len(n.pointclouds.positions)
+        len(n.content.pointclouds.positions)
         for n in _walk(root)
-        if n.pointclouds is not None
+        if n.content is not None
     )
 
 
@@ -56,7 +56,7 @@ def test_small_cloud_is_single_tile():
     pts = np.random.rand(100, 3).astype(np.float32)
     root = build_pointcloud_octree(pts, max_points_per_tile=5000)
     assert not root.children
-    assert len(root.pointclouds.positions) == 100
+    assert len(root.content.pointclouds.positions) == 100
 
 
 def test_max_depth_caps_tree(clustered_cloud):

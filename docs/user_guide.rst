@@ -42,7 +42,7 @@ visited and releasing its geometry immediately (bounded memory). Give a node a
 
    from threedtiles_writer import TileNode, write_tileset_tree
 
-   leaf = TileNode(geometric_error=0.0, meshes=mesh)
+   leaf = TileNode.mesh(geometric_error=0.0, meshes=mesh)
    root = TileNode(geometric_error=50.0, children={"leaf": leaf})
    write_tileset_tree(root, "output/tree", version="1.1")
 
@@ -172,7 +172,7 @@ Editing the tile tree
 
    # Or edit geometry in place with the general visitor:
    def move(node):
-       node.meshes = [bake_transform(m, M) for m in node.meshes]
+       node.content.meshes = [bake_transform(m, M) for m in node.content.meshes]
    apply_to_tiles(root, move)
 
    write_tileset_tree(root, "output/city", version="1.1")

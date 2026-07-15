@@ -67,7 +67,7 @@ def main() -> None:
     #    bake_transform corrects normals via the inverse-transpose, so the
     #    non-uniform z-scale stays visually correct.
     def transform_tile(node):
-        node.meshes = [bake_transform(m, matrix) for m in node.meshes]
+        node.content.meshes = [bake_transform(m, matrix) for m in node.content.meshes]
 
     apply_to_tiles(root, transform_tile)  # data_only=True by default
 

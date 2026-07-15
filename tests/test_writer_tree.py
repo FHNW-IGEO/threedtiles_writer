@@ -34,8 +34,8 @@ def _box(offset: float) -> MeshData:
 
 def _three_level_tree() -> TileNode:
     """root (grouping) -> 2 mids (grouping) -> 1 leaf each."""
-    leaf_a = TileNode(geometric_error=0.0, meshes=_box(0.0))
-    leaf_b = TileNode(geometric_error=0.0, meshes=_box(10.0))
+    leaf_a = TileNode.mesh(geometric_error=0.0, meshes=_box(0.0))
+    leaf_b = TileNode.mesh(geometric_error=0.0, meshes=_box(10.0))
     mid_a = TileNode(geometric_error=10.0, children={"a": leaf_a})
     mid_b = TileNode(geometric_error=10.0, children={"b": leaf_b})
     return TileNode(geometric_error=100.0, children={"A": mid_a, "B": mid_b})
@@ -76,7 +76,7 @@ def test_geometric_error_per_node(tmp_path):
 
 
 def test_refine_default_and_override(tmp_path):
-    leaf = TileNode(geometric_error=0.0, meshes=_box(0.0), refine="ADD")
+    leaf = TileNode.mesh(geometric_error=0.0, meshes=_box(0.0), refine="ADD")
     root = TileNode(geometric_error=10.0, children={"a": leaf})
     write_tileset_tree(root, tmp_path, version="1.1", overwrite=True)
     data = json.loads((tmp_path / "tileset.json").read_text())
@@ -122,7 +122,7 @@ def test_lazy_loader_invoked_once(tmp_path):
         calls["n"] += 1
         return _box(0.0)
 
-    leaf = TileNode(geometric_error=0.0, load=loader)
+    leaf = TileNode.mesh(geometric_error=0.0, load=loader)
     root = TileNode(geometric_error=10.0, children={"a": leaf})
     write_tileset_tree(root, tmp_path, version="1.1", overwrite=True)
     assert calls["n"] == 1
@@ -131,11 +131,11 @@ def test_lazy_loader_invoked_once(tmp_path):
 def test_lazy_and_eager_produce_same_tileset(tmp_path):
     eager_root = TileNode(
         geometric_error=10.0,
-        children={"a": TileNode(geometric_error=0.0, meshes=_box(2.0))},
+        children={"a": TileNode.mesh(geometric_error=0.0, meshes=_box(2.0))},
     )
     lazy_root = TileNode(
         geometric_error=10.0,
-        children={"a": TileNode(geometric_error=0.0, load=lambda: _box(2.0))},
+        children={"a": TileNode.mesh(geometric_error=0.0, load=lambda: _box(2.0))},
     )
     eager_dir = tmp_path / "eager"
     lazy_dir = tmp_path / "lazy"
@@ -172,7 +172,7 @@ def test_v10_content_is_b3dm(tmp_path):
 def test_attributes_round_trip_v11(tmp_path):
     """Per-node attributes flow into EXT_structural_metadata for that tile."""
     heights = np.array([10.0, 20.0], dtype=np.float32)
-    leaf = TileNode(
+    leaf = TileNode.mesh(
         geometric_error=0.0,
         meshes=[_box(0.0), _box(3.0)],
         attributes={"height": heights},
@@ -201,7 +201,7 @@ def test_root_transform_written(tmp_path):
     from threedtiles_writer import ecef_transform
 
     T = ecef_transform(8.55, 47.37)
-    leaf = TileNode(geometric_error=0.0, meshes=_box(0.0))
+    leaf = TileNode.mesh(geometric_error=0.0, meshes=_box(0.0))
     root = TileNode(geometric_error=10.0, transform=T, children={"a": leaf})
     write_tileset_tree(root, tmp_path, version="1.1", overwrite=True)
     data = json.loads((tmp_path / "tileset.json").read_text())
@@ -224,8 +224,8 @@ def test_grouping_node_has_no_content_but_has_volume(tmp_path):
 
 def test_node_with_geometry_and_children(tmp_path):
     """A node may carry both its own content (coarse LOD) and refine to children."""
-    leaf = TileNode(geometric_error=0.0, meshes=_box(0.0))
-    root = TileNode(geometric_error=50.0, meshes=_box(0.0), children={"a": leaf})
+    leaf = TileNode.mesh(geometric_error=0.0, meshes=_box(0.0))
+    root = TileNode.mesh(geometric_error=50.0, meshes=_box(0.0), children={"a": leaf})
     write_tileset_tree(root, tmp_path, version="1.1", overwrite=True)
     data = json.loads((tmp_path / "tileset.json").read_text())
     assert "content" in data["root"]

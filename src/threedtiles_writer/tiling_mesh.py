@@ -306,7 +306,7 @@ def build_mesh_tree(
 
     def _leaf(indices: npt.NDArray[np.int64]) -> TileNode:
         """Build a leaf tile holding all buildings in ``indices``."""
-        return TileNode(
+        return TileNode.mesh(
             geometric_error=0.0,
             meshes=[mesh_list[i] for i in indices],
             attributes=_slice_attributes(attributes, indices),
@@ -342,7 +342,7 @@ def build_mesh_tree(
 
         if lod:
             keep = _prominent(indices, keep_n)
-            node = TileNode(
+            node = TileNode.mesh(
                 geometric_error=ge,
                 meshes=[mesh_list[i] for i in keep],
                 attributes=_slice_attributes(attributes, keep),

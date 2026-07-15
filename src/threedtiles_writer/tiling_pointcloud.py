@@ -182,7 +182,7 @@ def build_pointcloud_octree(
 
         # Leaf: within budget or depth cap, or nothing left to push down.
         if n <= max_points_per_tile or (max_depth is not None and level >= max_depth):
-            return TileNode(
+            return TileNode.pointcloud(
                 geometric_error=0.0,
                 pointclouds=_subset(merged, indices),
                 refine="ADD",
@@ -194,13 +194,13 @@ def build_pointcloud_octree(
 
         # Degenerate grid (every point already isolated): treat as a leaf.
         if len(remaining) == 0:
-            return TileNode(
+            return TileNode.pointcloud(
                 geometric_error=0.0,
                 pointclouds=_subset(merged, indices),
                 refine="ADD",
             )
 
-        node = TileNode(
+        node = TileNode.pointcloud(
             geometric_error=node_extent / grid_resolution,
             pointclouds=_subset(merged, kept),
             refine="ADD",

@@ -17,7 +17,7 @@ def _leaves(root):
 def test_partition_is_lossless(scattered_buildings, strategy):
     meshes = scattered_buildings["meshes"]
     root = build_mesh_tree(meshes, strategy=strategy, max_mesh_per_tile=100)
-    total = sum(len(n.meshes) for n in _leaves(root))
+    total = sum(len(n.content.meshes) for n in _leaves(root))
     assert total == len(meshes)
 
 
@@ -32,7 +32,7 @@ def test_leaf_budget_respected(scattered_buildings, strategy):
     root = build_mesh_tree(scattered_buildings["meshes"], strategy=strategy, max_mesh_per_tile=100)
     # Leaves may exceed the budget only as an overflow bucket when a split can't
     # make progress; with scattered data every leaf should be within budget.
-    assert all(len(n.meshes) <= 100 for n in _leaves(root))
+    assert all(len(n.content.meshes) <= 100 for n in _leaves(root))
 
 
 @pytest.mark.parametrize("strategy", STRATEGIES)
@@ -40,7 +40,7 @@ def test_default_lod_off_internal_nodes_have_no_content(scattered_buildings, str
     root = build_mesh_tree(scattered_buildings["meshes"], strategy=strategy, max_mesh_per_tile=100)
     for n in iter_tile_nodes(root):
         if n.children:
-            assert n.meshes is None  # grouping only; all data in leaves
+            assert n.content is None  # grouping only; all data in leaves
 
 
 def test_quadtree_max_four_children(scattered_buildings):
@@ -55,7 +55,7 @@ def test_kdtree_binary(scattered_buildings):
 
 def test_kdtree_is_count_balanced(scattered_buildings):
     root = build_mesh_tree(scattered_buildings["meshes"], strategy="kdtree", max_mesh_per_tile=100)
-    sizes = [len(n.meshes) for n in _leaves(root)]
+    sizes = [len(n.content.meshes) for n in _leaves(root)]
     # Median splits keep leaf sizes in a narrow band.
     assert max(sizes) - min(sizes) <= 100
 
@@ -80,8 +80,8 @@ def test_lod_internal_nodes_carry_bounded_content(scattered_buildings):
         max_mesh_per_tile=100, lod=True, lod_keep=25,
     )
     internal = [n for n in iter_tile_nodes(root) if n.children]
-    assert any(n.meshes is not None for n in internal)
-    assert all(len(n.meshes) <= 25 for n in internal if n.meshes is not None)
+    assert any(n.content is not None for n in internal)
+    assert all(len(n.content.meshes) <= 25 for n in internal if n.content is not None)
 
 
 def test_attributes_sliced_per_tile(scattered_buildings):
@@ -89,8 +89,8 @@ def test_attributes_sliced_per_tile(scattered_buildings):
     attrs = scattered_buildings["attributes"]
     root = build_mesh_tree(meshes, attrs, strategy="quadtree", max_mesh_per_tile=100)
     for leaf in _leaves(root):
-        assert len(leaf.attributes["height"]) == len(leaf.meshes)
-        assert len(leaf.attributes["fid"]) == len(leaf.meshes)
+        assert len(leaf.attributes["height"]) == len(leaf.content.meshes)
+        assert len(leaf.attributes["fid"]) == len(leaf.content.meshes)
     # Every fid appears exactly once across leaves (lossless attribute partition).
     all_fids = np.concatenate([leaf.attributes["fid"] for leaf in _leaves(root)])
     assert sorted(all_fids.tolist()) == list(range(len(meshes)))
@@ -113,7 +113,7 @@ def test_identical_centroids_terminate():
     from tests.conftest import _unit_box
     meshes = [_unit_box(0.0, 0.0) for _ in range(50)]
     root = build_mesh_tree(meshes, strategy="kdtree", max_mesh_per_tile=10)
-    total = sum(len(n.meshes) for n in _leaves(root))
+    total = sum(len(n.content.meshes) for n in _leaves(root))
     assert total == 50
 
 
@@ -143,7 +143,7 @@ def test_max_size_m_forces_extra_splitting(scattered_buildings, strategy):
     root = build_mesh_tree(meshes, strategy=strategy, max_mesh_per_tile=10_000, max_size_m=10.0)
     assert len(list(iter_tile_nodes(root))) > 1
     for leaf in _leaves(root):
-        assert _footprint_extent(leaf.meshes) <= 10.0 or len(leaf.meshes) == 1
+        assert _footprint_extent(leaf.content.meshes) <= 10.0 or len(leaf.content.meshes) == 1
 
 
 @pytest.mark.parametrize("strategy", STRATEGIES)
@@ -152,10 +152,10 @@ def test_max_size_m_and_max_mesh_per_tile_combine(scattered_buildings, strategy)
     # max_mesh_per_tile alone would not force any split.
     meshes = scattered_buildings["meshes"]
     root = build_mesh_tree(meshes, strategy=strategy, max_mesh_per_tile=10_000, max_size_m=5.0)
-    total = sum(len(n.meshes) for n in _leaves(root))
+    total = sum(len(n.content.meshes) for n in _leaves(root))
     assert total == len(meshes)
     for leaf in _leaves(root):
-        assert _footprint_extent(leaf.meshes) <= 5.0 or len(leaf.meshes) == 1
+        assert _footprint_extent(leaf.content.meshes) <= 5.0 or len(leaf.content.meshes) == 1
 
 
 def test_max_size_m_none_disables_size_check(scattered_buildings):
@@ -163,7 +163,7 @@ def test_max_size_m_none_disables_size_check(scattered_buildings):
     meshes = scattered_buildings["meshes"]
     a = build_mesh_tree(meshes, strategy="quadtree", max_mesh_per_tile=50, max_size_m=None)
     b = build_mesh_tree(meshes, strategy="quadtree", max_mesh_per_tile=50)
-    assert [len(n.meshes) for n in _leaves(a)] == [len(n.meshes) for n in _leaves(b)]
+    assert [len(n.content.meshes) for n in _leaves(a)] == [len(n.content.meshes) for n in _leaves(b)]
 
 
 def test_oversized_single_building_still_becomes_leaf():
@@ -173,7 +173,7 @@ def test_oversized_single_building_still_becomes_leaf():
     big = _unit_box(0.0, 0.0, s=50.0)
     root = build_mesh_tree([big], strategy="quadtree", max_size_m=1.0)
     assert root.children == {}
-    assert len(root.meshes) == 1
+    assert len(root.content.meshes) == 1
 
 
 def test_write_mesh_tiled_forwards_error_factor(tmp_path, scattered_buildings):

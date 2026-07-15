@@ -39,14 +39,14 @@ def test_apply_to_tiles_data_only(scattered_buildings):
 def test_apply_to_tiles_can_mutate_geometry(scattered_buildings):
     root = build_mesh_tree(scattered_buildings["meshes"], max_mesh_per_tile=100)
     leaf = _leaves(root)[0]
-    before = leaf.meshes[0].vertices.copy()
+    before = leaf.content.meshes[0].vertices.copy()
 
     def shift(node):
-        for m in node.meshes:
+        for m in node.content.meshes:
             m.vertices = m.vertices + np.array([100, 0, 0], np.float32)
 
     apply_to_tiles(root, shift)
-    assert np.allclose(leaf.meshes[0].vertices, before + np.array([100, 0, 0], np.float32))
+    assert np.allclose(leaf.content.meshes[0].vertices, before + np.array([100, 0, 0], np.float32))
 
 
 def test_apply_tile_transforms_sets_only_data_nodes(scattered_buildings):

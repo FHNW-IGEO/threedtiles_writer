@@ -31,7 +31,7 @@ classifiers = [
     "Topic :: Multimedia :: Graphics :: 3D Modeling",
     "Typing :: Typed",
 ]
-dependencies = ["py3dtiles>=12.1.*", "numpy", "pygltflib"]
+dependencies = ["py3dtiles>=12.1.0", "numpy", "pygltflib"]
 dynamic = ["version"]
 
 [project.optional-dependencies]

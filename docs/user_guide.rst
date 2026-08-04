@@ -30,6 +30,22 @@ Accepted inputs (via :func:`~threedtiles_writer.as_mesh_data` /
 (``SCALAR``) or 2-D with 2–4 columns (``VEC2``/``VEC3``/``VEC4``); strings and
 booleans are supported in both spec versions.
 
+If a numeric column uses a no_data_value to mean "no data" (e.g. ``-1`` for a
+missing ``egid``), pass it via ``no_data`` — keyed by attribute name, in the
+column's own type — to any writer:
+
+.. code-block:: python
+
+   attributes = {"egid": np.array([1234, -1, 5678], dtype=np.int32)}
+   write_tileset_v1_1([mesh], "output/v11", attributes=attributes,
+                       no_data={"egid": -1})
+
+This annotates the 1.1 ``EXT_structural_metadata`` schema (``noData`` on the
+property) so consumers know how to interpret the no_data_value — it does not
+substitute or filter values, and the no_data_value must already be present in
+the column data. 3D Tiles 1.0 Batch Tables have no ``noData`` concept, so
+``write_tileset_v1_0`` accepts the argument for API symmetry but ignores it.
+
 Hierarchical tilesets (LOD trees)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

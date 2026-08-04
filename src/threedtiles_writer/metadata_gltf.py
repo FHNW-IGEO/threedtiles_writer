@@ -309,6 +309,8 @@ def _build_schema(columns: list[ColumnInfo], class_name: str) -> dict:
         elif col.kind in ("numeric_scalar", "numeric_vec"):
             prop["type"] = col.semantic_type
             prop["componentType"] = col.component_type
+            if col.no_data is not None:
+                prop["noData"] = col.no_data
         properties[col.name] = prop
 
     return {

@@ -11,6 +11,16 @@ def test_classify_numeric_scalar():
     assert col.kind == "numeric_scalar"
     assert col.component_type == "FLOAT32"
     assert col.semantic_type == "SCALAR"
+    assert col.no_data is None
+
+
+def test_classify_numeric_scalar_with_no_data():
+    arr = np.array([1, 2, -1], dtype=np.int64)
+    col = classify_column("egid", arr, 3, no_data=-1)
+    assert col.kind == "numeric_scalar"
+    assert col.component_type == "INT64"
+    assert col.no_data == -1
+    np.testing.assert_array_equal(col.data, arr)
 
 
 def test_classify_numeric_vec3():
@@ -55,3 +65,14 @@ def test_validate_and_classify_multiple():
     assert len(cols) == 2
     names = {c.name for c in cols}
     assert names == {"height", "name"}
+
+
+def test_validate_and_classify_with_no_data():
+    attrs = {
+        "egid": np.array([1, 2, -1], dtype=np.int64),
+        "name": ["a", "b", "c"],
+    }
+    cols = validate_and_classify(attrs, 3, no_data={"egid": -1})
+    by_name = {c.name: c for c in cols}
+    assert by_name["egid"].no_data == -1
+    assert by_name["name"].no_data is None

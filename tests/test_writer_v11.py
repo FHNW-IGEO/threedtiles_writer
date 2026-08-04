@@ -123,6 +123,36 @@ def test_string_property_round_trip(tmp_path, two_boxes):
     assert recovered == names
 
 
+def test_no_data_round_trip(tmp_path, two_boxes):
+    """An int column with a declared sentinel keeps its INT componentType and
+    gets a matching `noData` schema entry, instead of promoting to float."""
+    sentinel = np.iinfo(np.int64).min
+    ids = np.array([42, sentinel], dtype=np.int64)
+    write_tileset_v1_1(
+        two_boxes,
+        tmp_path,
+        attributes={"egid": ids},
+        no_data={"egid": int(sentinel)},
+        overwrite=True,
+    )
+    glb_path = next((tmp_path / "tiles").glob("*.glb"))
+    gltf = pygltflib.GLTF2().load(str(glb_path))
+
+    ext = gltf.extensions["EXT_structural_metadata"]
+    schema_classes = ext["schema"]["classes"]
+    prop = next(iter(schema_classes.values()))["properties"]["egid"]
+    assert prop["componentType"] == "INT64"
+    assert prop["noData"] == int(sentinel)
+
+    pt = ext["propertyTables"][0]
+    bv_idx = pt["properties"]["egid"]["values"]
+    bv = gltf.bufferViews[bv_idx]
+    blob = bytes(gltf.binary_blob())
+    raw = blob[bv.byteOffset: bv.byteOffset + bv.byteLength]
+    recovered = np.frombuffer(raw, dtype=np.int64)
+    np.testing.assert_array_equal(recovered, ids)
+
+
 def test_with_transform(tmp_path, simple_tetrahedron):
     from threedtiles_writer import ecef_transform
     T = ecef_transform(8.55, 47.37)

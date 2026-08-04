@@ -213,6 +213,9 @@ class _TreeContext:
         ``.gltf``.  Ignored for ``version="1.0"``.
     counter : itertools.count
         Shared counter that assigns unique ``tile_N`` filenames in visit order.
+    no_data : Mapping[str, int | float], optional
+        Per-attribute-column "no data" no_data_value, applied to every node
+        (see :func:`~threedtiles_writer.validate_and_classify`).
     """
 
     tile_dir: Path
@@ -220,6 +223,7 @@ class _TreeContext:
     up_axis: UpAxis
     binary: bool
     counter: "itertools.count[int]"
+    no_data: Mapping[str, int | float] | None = None
 
 
 def _write_content(
@@ -267,7 +271,7 @@ def _write_content(
         raise Tiles3dWriterError(
             f"Tile node {node.name or '<unnamed>'!r} resolved to zero {content.label}."
         )
-    columns = validate_and_classify(node.attributes or {}, len(features))
+    columns = validate_and_classify(node.attributes or {}, len(features), ctx.no_data)
     bv = content.write(features, columns, ctx.up_axis, path, ctx.version)
     return bv, ext
 
@@ -331,6 +335,7 @@ def write_tileset_tree(
     up_axis: UpAxis = "z",
     binary: bool = True,
     overwrite: bool = False,
+    no_data: Mapping[str, int | float] | None = None,
 ) -> TileSet:
     """Write a hierarchical 3D Tiles tileset from a tree of :class:`TileNode`.
 
@@ -362,6 +367,12 @@ def write_tileset_tree(
     overwrite : bool, optional
         When ``True`` an existing ``tileset.json`` is replaced; otherwise a
         pre-existing one raises :exc:`FileExistsError`.
+    no_data : Mapping[str, int | float], optional
+        Per-attribute-column "no data" no_data_value, applied to every
+        node's ``attributes`` (e.g. ``{"egid": -1}``). Only meaningful for
+        numeric columns and only written for ``version="1.1"`` (3D Tiles 1.0
+        Batch Tables have no ``noData`` concept); the no_data_value itself
+        is expected to already be present in the column data.
 
     Returns
     -------
@@ -414,6 +425,7 @@ def write_tileset_tree(
         up_axis=up_axis,
         binary=binary,
         counter=itertools.count(),
+        no_data=no_data,
     )
     ts.root_tile = _build_tile(root, ctx)
 

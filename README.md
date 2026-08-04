@@ -190,6 +190,27 @@ attributes = {
 > to the 1.0 Batch Table as raw JSON but will raise an error in the 1.1 writer
 > because they cannot be represented in `EXT_structural_metadata`.
 
+### No-data values
+
+If a numeric column uses a no_data_value to mean "no data" (e.g. `-1` for a
+missing `egid`), pass it via `no_data` — keyed by attribute name, in the
+column's own type — to every writer (`write_tileset_v1_0`,
+`write_tileset_v1_1`, `write_tileset_tree`):
+
+```python
+attributes = {"egid": np.array([1234, -1, 5678], dtype=np.int32)}
+
+write_tileset_v1_1(mesh, "output/v11", attributes=attributes,
+                    no_data={"egid": -1})
+```
+
+This only annotates the 1.1 `EXT_structural_metadata` schema (`noData` on
+the property) so consumers know how to interpret the no_data_value — it does
+not substitute or filter values, and the no_data_value must already be
+present in the column data. 3D Tiles 1.0 Batch Tables have no `noData`
+concept, so `write_tileset_v1_0` accepts the argument for API symmetry but
+ignores it; the no_data_value still round-trips as an ordinary value.
+
 ---
 
 ## Georeferencing
@@ -599,7 +620,7 @@ package and viewed in the same CesiumJS scene.
 ```
 write_tileset_v1_0(meshes, output_dir, attributes=None, *, transform=None,
                    up_axis="z", geometric_error=100.0, refine="REPLACE",
-                   overwrite=False)
+                   overwrite=False, no_data=None)
 ```
 
 Write a **3D Tiles 1.0** tileset (B3DM + Batch Table). All meshes go into a
@@ -615,6 +636,7 @@ single tile.
 | `geometric_error` | `float`                               | `100.0`     | Geometric error in metres                     |
 | `refine`          | `"REPLACE"` \| `"ADD"`                | `"REPLACE"` | Tile refinement strategy                      |
 | `overwrite`       | `bool`                                | `False`     | Delete existing `tileset.json` before writing |
+| `no_data`         | `dict[str, int \| float]`             | `None`      | Per-column no_data_value; accepted for API symmetry but ignored — see [No-data values](#no-data-values) |
 
 Returns: `py3dtiles.tileset.TileSet`
 
@@ -625,7 +647,7 @@ Returns: `py3dtiles.tileset.TileSet`
 ```
 write_tileset_v1_1(meshes, output_dir, attributes=None, *, transform=None,
                    up_axis="z", geometric_error=100.0, refine="REPLACE",
-                   binary=True, overwrite=False)
+                   binary=True, overwrite=False, no_data=None)
 ```
 
 Write a **3D Tiles 1.1** tileset (GLB + `EXT_mesh_features` /
@@ -633,7 +655,8 @@ Write a **3D Tiles 1.1** tileset (GLB + `EXT_mesh_features` /
 
 Same signature as `write_tileset_v1_0`. Mixed/nested-object attribute columns
 are not supported in 1.1 (use explicit `list[str]`, `list[bool]`, or numpy
-arrays instead).
+arrays instead). Unlike `write_tileset_v1_0`, `no_data` is written to each
+property's schema entry as `noData` — see [No-data values](#no-data-values).
 
 ---
 
@@ -641,20 +664,21 @@ arrays instead).
 
 ```
 write_tileset_tree(root, output_dir, *, version="1.1", up_axis="z",
-                   binary=True, overwrite=False)
+                   binary=True, overwrite=False, no_data=None)
 ```
 
 Write a **hierarchical** tileset from a tree of `TileNode` objects, streaming
 each tile's content to disk during traversal.
 
-| Parameter    | Type               | Default | Description                                                                        |
-| ------------ | ------------------ | ------- | ---------------------------------------------------------------------------------- |
-| `root`       | `TileNode`         | —       | Root of the input tree; its `geometric_error` is also the tileset-level error      |
-| `output_dir` | `str` or `Path`    | —       | Output directory (created if absent)                                               |
-| `version`    | `"1.0"` \| `"1.1"` | `"1.1"` | `"1.1"` → GLB tiles; `"1.0"` → B3DM tiles                                          |
-| `up_axis`    | `"z"` \| `"y"`     | `"z"`   | Input coordinate convention                                                        |
-| `binary`     | `bool`             | `True`  | `version="1.1"` only: `True` → `.glb`, `False` → `.gltf` + `.bin`. Ignored for 1.0 |
-| `overwrite`  | `bool`             | `False` | Delete existing `tileset.json` before writing                                      |
+| Parameter    | Type                      | Default | Description                                                                        |
+| ------------ | ------------------------- | ------- | ---------------------------------------------------------------------------------- |
+| `root`       | `TileNode`                | —       | Root of the input tree; its `geometric_error` is also the tileset-level error      |
+| `output_dir` | `str` or `Path`           | —       | Output directory (created if absent)                                               |
+| `version`    | `"1.0"` \| `"1.1"`        | `"1.1"` | `"1.1"` → GLB tiles; `"1.0"` → B3DM tiles                                          |
+| `up_axis`    | `"z"` \| `"y"`            | `"z"`   | Input coordinate convention                                                        |
+| `binary`     | `bool`                    | `True`  | `version="1.1"` only: `True` → `.glb`, `False` → `.gltf` + `.bin`. Ignored for 1.0 |
+| `overwrite`  | `bool`                    | `False` | Delete existing `tileset.json` before writing                                      |
+| `no_data`    | `dict[str, int \| float]` | `None`  | Per-column no_data_value, applied to every node's `attributes` — see [No-data values](#no-data-values) |
 
 Returns: `py3dtiles.tileset.TileSet`. See the
 [Hierarchical tilesets](#hierarchical-tilesets-lod-trees) section for `TileNode`

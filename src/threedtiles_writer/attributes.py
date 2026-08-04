@@ -52,14 +52,21 @@ class ColumnInfo:
         ``"VEC4"``, or ``"STRING"`` / ``None`` for non-numeric kinds.
     data : numpy.ndarray or list
         The coerced column data, length == number of features.
+    no_data : int, float, bool, or None
+        no_data_value (in ``data``'s own type) marking a feature as "no
+        data" for this property, written to the ``EXT_structural_metadata``
+        schema as ``noData``. ``None`` (default) means every value is real.
+        Only meaningful for numeric kinds; 3D Tiles 1.0 Batch Tables have no
+        ``noData`` concept, so it's ignored there (the no_data_value still
+        round trips as an ordinary value).
 
     Attributes
     ----------
-    name, kind, component_type, semantic_type, data
+    name, kind, component_type, semantic_type, data, no_data
         As described in *Parameters*.
     """
 
-    __slots__ = ("name", "kind", "component_type", "semantic_type", "data")
+    __slots__ = ("name", "kind", "component_type", "semantic_type", "data", "no_data")
 
     def __init__(
         self,
@@ -68,15 +75,22 @@ class ColumnInfo:
         component_type: str | None,
         semantic_type: str | None,
         data: npt.NDArray | list,
+        no_data: int | float | bool | None = None,
     ) -> None:
         self.name = name
         self.kind = kind
         self.component_type = component_type
         self.semantic_type = semantic_type
         self.data = data
+        self.no_data = no_data
 
 
-def classify_column(name: str, values: Any, expected_len: int) -> ColumnInfo:
+def classify_column(
+    name: str,
+    values: Any,
+    expected_len: int,
+    no_data: int | float | None = None,
+) -> ColumnInfo:
     """Classify and coerce a single attribute column.
 
     Determines the most appropriate storage kind and dtype for ``values`` and
@@ -101,6 +115,11 @@ def classify_column(name: str, values: Any, expected_len: int) -> ColumnInfo:
         The column values; must be iterable with ``len(values) == expected_len``.
     expected_len : int
         Expected number of rows (= number of features / meshes).
+    no_data : int or float, optional
+        no_data_value (already present in ``values``, in the column's own
+        type) marking "no data" for this property. Only applied when the
+        column classifies as ``"numeric_scalar"`` or ``"numeric_vec"``;
+        ignored otherwise. See :attr:`ColumnInfo.no_data`.
 
     Returns
     -------
@@ -151,6 +170,7 @@ def classify_column(name: str, values: Any, expected_len: int) -> ColumnInfo:
                 return ColumnInfo(
                     name, "numeric_scalar", comp, "SCALAR",
                     arr.astype(arr.dtype, copy=False),
+                    no_data,
                 )
             if arr.ndim == 2 and arr.shape[1] in _VEC_TYPES:
                 comp = _dtype_to_component(arr.dtype)
@@ -158,6 +178,7 @@ def classify_column(name: str, values: Any, expected_len: int) -> ColumnInfo:
                 return ColumnInfo(
                     name, "numeric_vec", comp, sem,
                     arr.astype(arr.dtype, copy=False),
+                    no_data,
                 )
             raise UnsupportedAttributeTypeError(
                 f"Column '{name}': numeric arrays must be 1-D or 2-D with 2–4 columns; "
@@ -178,7 +199,7 @@ def classify_column(name: str, values: Any, expected_len: int) -> ColumnInfo:
 
     if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in raw):
         arr = np.asarray(raw, dtype=np.float64)
-        return ColumnInfo(name, "numeric_scalar", "FLOAT64", "SCALAR", arr)
+        return ColumnInfo(name, "numeric_scalar", "FLOAT64", "SCALAR", arr, no_data)
 
     return ColumnInfo(name, "json", None, None, raw)
 
@@ -186,6 +207,7 @@ def classify_column(name: str, values: Any, expected_len: int) -> ColumnInfo:
 def validate_and_classify(
     attributes: Mapping[str, Any],
     n_features: int,
+    no_data: Mapping[str, int | float] | None = None,
 ) -> list[ColumnInfo]:
     """Validate and classify all columns in an attribute dict.
 
@@ -197,6 +219,10 @@ def validate_and_classify(
         ``None`` (caller converts) to write no metadata.
     n_features : int
         Expected number of rows in every column.
+    no_data : Mapping[str, int | float], optional
+        Per-column "no data" no_data_value, keyed by the same names as
+        ``attributes``. A column with no entry here gets ``no_data=None``
+        (no no_data_value). See :attr:`ColumnInfo.no_data`.
 
     Returns
     -------
@@ -222,7 +248,10 @@ def validate_and_classify(
     """
     if not attributes:
         return []
-    return [classify_column(name, values, n_features) for name, values in attributes.items()]
+    return [
+        classify_column(name, values, n_features, (no_data or {}).get(name))
+        for name, values in attributes.items()
+    ]
 
 
 def _dtype_to_component(dtype: np.dtype) -> str:

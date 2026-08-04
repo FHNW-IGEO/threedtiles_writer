@@ -92,6 +92,7 @@ def write_tileset_v1_0(
     geometric_error: float = 100.0,
     refine: Literal["REPLACE", "ADD"] = "REPLACE",
     overwrite: bool = False,
+    no_data: Mapping[str, int | float] | None = None,
 ) -> TileSet:
     """Write a **3D Tiles 1.0** tileset (B3DM + Batch Table).
 
@@ -143,6 +144,11 @@ def write_tileset_v1_0(
         When ``True`` an existing ``tileset.json`` in ``output_dir`` is
         deleted before writing.  Raises :exc:`FileExistsError` when ``False``
         and the file already exists.
+    no_data : Mapping[str, int | float], optional
+        Accepted for API symmetry with :func:`write_tileset_v1_1`, but has no
+        effect here: 3D Tiles 1.0 Batch Tables have no ``noData`` schema
+        slot. Pass a numeric column with the no_data_value already baked in
+        if you want it to round-trip as ordinary data.
 
     Returns
     -------
@@ -184,7 +190,7 @@ def write_tileset_v1_0(
     tile_dir.mkdir(parents=True, exist_ok=True)
 
     mesh_list = normalize_mesh_input(meshes)
-    columns = validate_and_classify(attributes or {}, len(mesh_list))
+    columns = validate_and_classify(attributes or {}, len(mesh_list), no_data)
 
     ts, root = build_tileset("1.0", geometric_error, refine, transform)
 

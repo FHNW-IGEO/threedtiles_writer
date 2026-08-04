@@ -193,6 +193,30 @@ def test_attributes_round_trip_v11(tmp_path):
     np.testing.assert_allclose(recovered, heights, rtol=1e-5)
 
 
+def test_no_data_round_trip_v11(tmp_path):
+    """`write_tileset_tree`'s `no_data` reaches each node's schema, keeping
+    an int column int-typed instead of promoting to float for a sentinel."""
+    sentinel = np.iinfo(np.int64).min
+    ids = np.array([7, sentinel], dtype=np.int64)
+    leaf = TileNode.mesh(
+        geometric_error=0.0,
+        meshes=[_box(0.0), _box(3.0)],
+        attributes={"egid": ids},
+    )
+    root = TileNode(geometric_error=10.0, children={"a": leaf})
+    write_tileset_tree(
+        root, tmp_path, version="1.1", overwrite=True, no_data={"egid": int(sentinel)}
+    )
+
+    glb_path = next((tmp_path / "tiles").glob("*.glb"))
+    gltf = pygltflib.GLTF2().load(str(glb_path))
+    ext = gltf.extensions["EXT_structural_metadata"]
+    schema_classes = ext["schema"]["classes"]
+    prop = next(iter(schema_classes.values()))["properties"]["egid"]
+    assert prop["componentType"] == "INT64"
+    assert prop["noData"] == int(sentinel)
+
+
 # ---------------------------------------------------------------------------
 # Transform
 # ---------------------------------------------------------------------------

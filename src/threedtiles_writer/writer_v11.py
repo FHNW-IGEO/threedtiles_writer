@@ -131,6 +131,7 @@ def write_tileset_v1_1(
     refine: Literal["REPLACE", "ADD"] = "REPLACE",
     binary: bool = True,
     overwrite: bool = False,
+    no_data: Mapping[str, int | float] | None = None,
 ) -> TileSet:
     """Write a **3D Tiles 1.1** tileset (glTF + EXT_mesh_features / EXT_structural_metadata).
 
@@ -193,6 +194,13 @@ def write_tileset_v1_1(
         When ``True`` an existing ``tileset.json`` in ``output_dir`` is
         deleted before writing.  Raises :exc:`FileExistsError` when ``False``
         and the file already exists.
+    no_data : Mapping[str, int | float], optional
+        Per-column "no data" no_data_value, keyed by attribute name (e.g.
+        ``{"egid": -1}``). Written to that property's
+        ``EXT_structural_metadata`` schema entry as ``noData``. Only
+        meaningful for numeric columns; the no_data_value itself is
+        expected to already be present in the column data (this only adds
+        the schema annotation, it does not substitute values).
 
     Returns
     -------
@@ -244,7 +252,7 @@ def write_tileset_v1_1(
     tile_dir.mkdir(parents=True, exist_ok=True)
 
     mesh_list = normalize_mesh_input(meshes)
-    columns = validate_and_classify(attributes or {}, len(mesh_list))
+    columns = validate_and_classify(attributes or {}, len(mesh_list), no_data)
 
     ts, root = build_tileset("1.1", geometric_error, refine, transform)
 

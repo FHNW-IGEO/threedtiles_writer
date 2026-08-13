@@ -179,7 +179,7 @@ def write_pointcloud_v1_0(
     --------
     >>> import numpy as np
     >>> from threedtiles_writer import PointCloudData, write_pointcloud_v1_0
-    >>> pts = np.random.rand(1000, 3).astype(np.float32)
+    >>> pts = np.random.rand(1000, 3).astype(np.float64)
     >>> rgb = (np.random.rand(1000, 3) * 255).astype(np.uint8)
     >>> write_pointcloud_v1_0(PointCloudData(pts, colors=rgb), "out/pc10")
 

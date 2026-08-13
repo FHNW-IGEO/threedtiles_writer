@@ -22,7 +22,7 @@ Tile a handful of building meshes into a 3D Tiles tileset
        v = np.array([
            [0, 0, 0], [s, 0, 0], [s, s, 0], [0, s, 0],
            [0, 0, height], [s, 0, height], [s, s, height], [0, s, height],
-       ], dtype=np.float32)
+       ], dtype=np.float64)
        v[:, 0] += cx
        v[:, 1] += cy
        f = np.array([
@@ -99,7 +99,7 @@ node per district, a lazily-loaded building, and a georeferenced root
        v = np.array([
            [0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0],
            [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1],
-       ], dtype=np.float32) * size + offset
+       ], dtype=np.float64) * size + offset
        f = np.array([
            [0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7],
            [0, 1, 5], [0, 5, 4], [2, 3, 7], [2, 7, 6],

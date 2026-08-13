@@ -154,7 +154,7 @@ def build_pointcloud_octree(
     --------
     >>> import numpy as np
     >>> from threedtiles_writer import build_pointcloud_octree, write_tileset_tree
-    >>> pts = np.random.rand(500_000, 3).astype(np.float32) * 100
+    >>> pts = np.random.rand(500_000, 3).astype(np.float64) * 100
     >>> root = build_pointcloud_octree(pts, max_points_per_tile=20_000)
     >>> ts = write_tileset_tree(root, "out/pc_tiled", version="1.1")
     """
@@ -293,7 +293,7 @@ def write_pointcloud_tiled(
     --------
     >>> import numpy as np
     >>> from threedtiles_writer import write_pointcloud_tiled
-    >>> pts = (np.random.rand(1_000_000, 3) * 100).astype(np.float32)
+    >>> pts = (np.random.rand(1_000_000, 3) * 100).astype(np.float64)
     >>> write_pointcloud_tiled(pts, "out/pc", version="1.1", max_points_per_tile=30_000)
     """
     root = build_pointcloud_octree(

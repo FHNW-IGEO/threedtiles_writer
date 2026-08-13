@@ -241,7 +241,7 @@ def write_pointcloud_v1_1(
     --------
     >>> import numpy as np
     >>> from threedtiles_writer import PointCloudData, write_pointcloud_v1_1
-    >>> pts = np.random.rand(1000, 3).astype(np.float32)
+    >>> pts = np.random.rand(1000, 3).astype(np.float64)
     >>> write_pointcloud_v1_1(PointCloudData(pts), "out/pc11")
 
     See Also

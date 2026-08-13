@@ -56,7 +56,7 @@ class PointCloudData:
     --------
     >>> import numpy as np
     >>> from threedtiles_writer import PointCloudData
-    >>> pts = np.random.rand(100, 3).astype(np.float32)
+    >>> pts = np.random.rand(100, 3).astype(np.float64)
     >>> rgb = (np.random.rand(100, 3) * 255).astype(np.uint8)
     >>> cloud = PointCloudData(positions=pts, colors=rgb, name="scan")
     """

@@ -79,7 +79,7 @@ vertices = np.array([
     [1.0, 0.0, 0.0],
     [0.5, 1.0, 0.0],
     [0.5, 0.5, 1.0],
-], dtype=np.float32)
+], dtype=np.float64)
 
 faces = np.array([[0,1,2],[0,1,3],[1,2,3],[0,2,3]], dtype=np.uint32)
 mesh = MeshData(vertices=vertices, faces=faces, name="building_A")
@@ -335,7 +335,7 @@ from threedtiles_writer import MeshData, TileNode, write_tileset_tree, ecef_tran
 
 def box(offset: float) -> MeshData:
     v = np.array([[0,0,0],[1,0,0],[1,1,0],[0,1,0],
-                  [0,0,1],[1,0,1],[1,1,1],[0,1,1]], dtype=np.float32) + offset
+                  [0,0,1],[1,0,1],[1,1,1],[0,1,1]], dtype=np.float64) + offset
     f = np.array([[0,1,2],[0,2,3],[4,5,6],[4,6,7],[0,1,5],[0,5,4],
                   [2,3,7],[2,7,6],[0,3,7],[0,7,4],[1,2,6],[1,6,5]], dtype=np.uint32)
     return MeshData(vertices=v, faces=f)

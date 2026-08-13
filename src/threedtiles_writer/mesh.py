@@ -60,7 +60,7 @@ class MeshData:
     --------
     >>> import numpy as np
     >>> from threedtiles_writer import MeshData
-    >>> vertices = np.array([[0, 0, 0], [1, 0, 0], [0.5, 1, 0]], dtype=np.float32)
+    >>> vertices = np.array([[0, 0, 0], [1, 0, 0], [0.5, 1, 0]], dtype=np.float64)
     >>> faces = np.array([[0, 1, 2]], dtype=np.uint32)
     >>> mesh = MeshData(vertices=vertices, faces=faces, name="triangle")
     """
@@ -186,7 +186,7 @@ def as_mesh_data(obj: MeshLike) -> MeshData:
     Examples
     --------
     >>> import numpy as np
-    >>> mesh = as_mesh_data((np.ones((4, 3), dtype=np.float32),
+    >>> mesh = as_mesh_data((np.ones((4, 3), dtype=np.float64),
     ...                      np.array([[0,1,2],[0,2,3]], dtype=np.uint32)))
     """
     if isinstance(obj, MeshData):

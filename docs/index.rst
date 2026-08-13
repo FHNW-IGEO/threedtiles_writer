@@ -69,7 +69,7 @@ scriptable, batch-capable Python.
    import numpy as np
    from threedtiles_writer import MeshData, write_tileset_v1_1, ecef_transform
 
-   vertices = np.array([[0, 0, 0], [1, 0, 0], [0.5, 1, 0], [0.5, 0.5, 1]], np.float32)
+   vertices = np.array([[0, 0, 0], [1, 0, 0], [0.5, 1, 0], [0.5, 0.5, 1]], np.float64)
    faces    = np.array([[0, 1, 2], [0, 1, 3], [1, 2, 3], [0, 2, 3]], np.uint32)
    mesh = MeshData(vertices=vertices, faces=faces, name="building_A")
 

@@ -415,7 +415,7 @@ def write_tileset_tree(
     >>> leaf = TileNode.mesh(
     ...     geometric_error=0.0,
     ...     meshes=MeshData(
-    ...         vertices=np.array([[0,0,0],[1,0,0],[0.5,1,0],[0.5,0.5,1]], np.float32),
+    ...         vertices=np.array([[0,0,0],[1,0,0],[0.5,1,0],[0.5,0.5,1]], np.float64),
     ...         faces=np.array([[0,1,2],[0,1,3],[1,2,3],[0,2,3]], np.uint32),
     ...     ),
     ... )

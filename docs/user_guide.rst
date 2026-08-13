@@ -17,7 +17,7 @@ vertices in the local tileset frame (z-up by default).
    from threedtiles_writer import MeshData, write_tileset_v1_1
 
    mesh = MeshData(
-       vertices=np.array([[0, 0, 0], [1, 0, 0], [0.5, 1, 0]], np.float32),
+       vertices=np.array([[0, 0, 0], [1, 0, 0], [0.5, 1, 0]], np.float64),
        faces=np.array([[0, 1, 2]], np.uint32),
        name="triangle",
    )
@@ -139,7 +139,7 @@ writes a glTF ``POINTS`` primitive.
    import numpy as np
    from threedtiles_writer import PointCloudData, write_pointcloud_v1_1
 
-   positions = (np.random.rand(50_000, 3) * 100).astype(np.float32)
+   positions = (np.random.rand(50_000, 3) * 100).astype(np.float64)
    colors    = (np.random.rand(50_000, 3) * 255).astype(np.uint8)
    write_pointcloud_v1_1(PointCloudData(positions, colors=colors), "output/pc")
 
@@ -152,7 +152,7 @@ refinement, no duplication):
 
    from threedtiles_writer import write_pointcloud_tiled
 
-   points = (np.random.rand(5_000_000, 3) * 1000).astype(np.float32)
+   points = (np.random.rand(5_000_000, 3) * 1000).astype(np.float64)
    write_pointcloud_tiled(points, "output/pc_tiled", version="1.1",
                           max_points_per_tile=50_000)
 

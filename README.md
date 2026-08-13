@@ -127,7 +127,7 @@ from threedtiles_writer import MeshData
 import numpy as np
 
 mesh = MeshData(
-    vertices   = np.array(..., dtype=np.float32),   # (n, 3) local coordinates, z-up
+    vertices   = np.array(..., dtype=np.float64),   # (n, 3) local coordinates, z-up
     faces      = np.array(..., dtype=np.uint32),    # (m, 3) triangle indices
     normals    = np.array(..., dtype=np.float32),   # (n, 3) optional; auto-computed if absent
     uvs        = np.array(..., dtype=np.float32),   # (n, 2) optional texture coords
@@ -251,6 +251,42 @@ The writers automatically rotate geometry from z-up to y-up when `up_axis="z"`
 
 Bounding volumes are always computed in z-up (tileset CRS) **before** the axis
 conversion, as required by the spec.
+
+---
+
+## Precision: float64 pipeline, float32 at write time
+
+Vertex/point coordinates (`MeshData.vertices`, `PointCloudData.positions`) are
+held as **`float64`** through the entire pipeline — storage, mesh edits,
+`bake_transform`, `apply_tile_transforms`, and the z-up/y-up rotation helpers
+all preserve full precision. Coordinates are only quantized down to the
+glTF/PNTS-mandated **`float32`** once, at the very end, inside each content
+writer — so intermediate steps (recentering, repeated per-tile transforms)
+never compound rounding error.
+
+That final quantization is still unavoidable: glTF and PNTS both store
+positions as `float32`, so a tile whose coordinates are far from its local
+origin still loses absolute precision at write time. Every writer checks for
+this and emits a `UserWarning` if the cast loses more than a configurable
+threshold:
+
+```python
+write_tileset_v1_1(mesh, "output/v11")
+# UserWarning: output/v11/tiles/tile_0.glb: casting coordinates to float32
+# loses up to 0.123 m of precision (threshold 0.001 m). Coordinates this far
+# from the origin likely need an additional recentering step (see
+# apply_tile_transforms / reduce_tile_coordinates) before writing.
+```
+
+Control it with `precision_warning_threshold_m`, accepted by every writer
+(`write_tileset_v1_0`, `write_tileset_v1_1`, `write_pointcloud_v1_0`,
+`write_pointcloud_v1_1`, `write_tileset_tree`, `write_mesh_tiled`,
+`write_pointcloud_tiled`): defaults to `1e-3` (1 mm); pass `None` to disable
+the check.
+
+```python
+write_tileset_v1_1(mesh, "output/v11", precision_warning_threshold_m=None)
+```
 
 ---
 
@@ -517,7 +553,7 @@ used for meshes.
 import numpy as np
 from threedtiles_writer import PointCloudData, write_pointcloud_v1_1, ecef_transform
 
-positions = (np.random.rand(50_000, 3) * 100).astype(np.float32)
+positions = (np.random.rand(50_000, 3) * 100).astype(np.float64)
 colors    = (np.random.rand(50_000, 3) * 255).astype(np.uint8)   # RGB uint8
 
 cloud = PointCloudData(positions=positions, colors=colors, name="scan")
@@ -552,7 +588,7 @@ memory close to a single tile.
 ```python
 from threedtiles_writer import write_pointcloud_tiled
 
-points = (np.random.rand(5_000_000, 3) * 1000).astype(np.float32)
+points = (np.random.rand(5_000_000, 3) * 1000).astype(np.float64)
 
 write_pointcloud_tiled(
     points,
@@ -574,8 +610,10 @@ the per-node subsampling grid; defaults to roughly the cube root of
 
 Coordinate convention matches the mesh writers: input positions are in the local
 tileset frame and the root `transform` places the whole tileset. Keep local
-coordinates reasonably small (the package convention) so `float32` precision is
-preserved per tile.
+coordinates reasonably small (the package convention) — positions are held as
+`float64` through the tiling pipeline itself, but PNTS/glTF still store them as
+`float32`, so a tile far from the local origin will trigger the precision
+warning described [above](#precision-float64-pipeline-float32-at-write-time).
 
 ---
 
@@ -620,23 +658,25 @@ package and viewed in the same CesiumJS scene.
 ```
 write_tileset_v1_0(meshes, output_dir, attributes=None, *, transform=None,
                    up_axis="z", geometric_error=100.0, refine="REPLACE",
-                   overwrite=False, no_data=None)
+                   overwrite=False, no_data=None,
+                   precision_warning_threshold_m=1e-3)
 ```
 
 Write a **3D Tiles 1.0** tileset (B3DM + Batch Table). All meshes go into a
 single tile.
 
-| Parameter         | Type                                  | Default     | Description                                   |
-| ----------------- | ------------------------------------- | ----------- | --------------------------------------------- |
-| `meshes`          | `MeshData` / list / tuple / `Trimesh` | —           | One or more meshes; each is one feature       |
-| `output_dir`      | `str` or `Path`                       | —           | Output directory (created if absent)          |
-| `attributes`      | `dict`                                | `None`      | Column-oriented metadata; one row per mesh    |
-| `transform`       | `ndarray (4,4)`                       | `None`      | Column-major ECEF placement matrix            |
-| `up_axis`         | `"z"` \| `"y"`                        | `"z"`       | Input coordinate convention                   |
-| `geometric_error` | `float`                               | `100.0`     | Geometric error in metres                     |
-| `refine`          | `"REPLACE"` \| `"ADD"`                | `"REPLACE"` | Tile refinement strategy                      |
-| `overwrite`       | `bool`                                | `False`     | Delete existing `tileset.json` before writing |
-| `no_data`         | `dict[str, int \| float]`             | `None`      | Per-column no_data_value; accepted for API symmetry but ignored — see [No-data values](#no-data-values) |
+| Parameter                        | Type                                  | Default     | Description                                   |
+| --------------------------------- | ------------------------------------- | ----------- | --------------------------------------------- |
+| `meshes`                          | `MeshData` / list / tuple / `Trimesh` | —           | One or more meshes; each is one feature       |
+| `output_dir`                      | `str` or `Path`                       | —           | Output directory (created if absent)          |
+| `attributes`                      | `dict`                                | `None`      | Column-oriented metadata; one row per mesh    |
+| `transform`                       | `ndarray (4,4)`                       | `None`      | Column-major ECEF placement matrix            |
+| `up_axis`                         | `"z"` \| `"y"`                        | `"z"`       | Input coordinate convention                   |
+| `geometric_error`                 | `float`                               | `100.0`     | Geometric error in metres                     |
+| `refine`                          | `"REPLACE"` \| `"ADD"`                | `"REPLACE"` | Tile refinement strategy                      |
+| `overwrite`                       | `bool`                                | `False`     | Delete existing `tileset.json` before writing |
+| `no_data`                         | `dict[str, int \| float]`             | `None`      | Per-column no_data_value; accepted for API symmetry but ignored — see [No-data values](#no-data-values) |
+| `precision_warning_threshold_m`   | `float \| None`                       | `1e-3`      | Warn if quantizing vertices to `float32` at write time loses more than this many metres; `None` disables — see [Precision](#precision-float64-pipeline-float32-at-write-time) |
 
 Returns: `py3dtiles.tileset.TileSet`
 
@@ -647,16 +687,18 @@ Returns: `py3dtiles.tileset.TileSet`
 ```
 write_tileset_v1_1(meshes, output_dir, attributes=None, *, transform=None,
                    up_axis="z", geometric_error=100.0, refine="REPLACE",
-                   binary=True, overwrite=False, no_data=None)
+                   binary=True, overwrite=False, no_data=None,
+                   precision_warning_threshold_m=1e-3)
 ```
 
 Write a **3D Tiles 1.1** tileset (GLB + `EXT_mesh_features` /
 `EXT_structural_metadata`).
 
-Same signature as `write_tileset_v1_0`. Mixed/nested-object attribute columns
-are not supported in 1.1 (use explicit `list[str]`, `list[bool]`, or numpy
-arrays instead). Unlike `write_tileset_v1_0`, `no_data` is written to each
-property's schema entry as `noData` — see [No-data values](#no-data-values).
+Same signature as `write_tileset_v1_0` (plus `binary`, `precision_warning_threshold_m`
+as documented there). Mixed/nested-object attribute columns are not supported
+in 1.1 (use explicit `list[str]`, `list[bool]`, or numpy arrays instead).
+Unlike `write_tileset_v1_0`, `no_data` is written to each property's schema
+entry as `noData` — see [No-data values](#no-data-values).
 
 ---
 
@@ -664,7 +706,8 @@ property's schema entry as `noData` — see [No-data values](#no-data-values).
 
 ```
 write_tileset_tree(root, output_dir, *, version="1.1", up_axis="z",
-                   binary=True, overwrite=False, no_data=None)
+                   binary=True, overwrite=False, no_data=None,
+                   precision_warning_threshold_m=1e-3)
 ```
 
 Write a **hierarchical** tileset from a tree of `TileNode` objects, streaming
@@ -679,6 +722,7 @@ each tile's content to disk during traversal.
 | `binary`     | `bool`                    | `True`  | `version="1.1"` only: `True` → `.glb`, `False` → `.gltf` + `.bin`. Ignored for 1.0 |
 | `overwrite`  | `bool`                    | `False` | Delete existing `tileset.json` before writing                                      |
 | `no_data`    | `dict[str, int \| float]` | `None`  | Per-column no_data_value, applied to every node's `attributes` — see [No-data values](#no-data-values) |
+| `precision_warning_threshold_m` | `float \| None` | `1e-3` | Warn if quantizing a tile's coordinates to `float32` at write time loses more than this many metres; `None` disables — see [Precision](#precision-float64-pipeline-float32-at-write-time); forwarded to every node's content writer |
 
 Returns: `py3dtiles.tileset.TileSet`. See the
 [Hierarchical tilesets](#hierarchical-tilesets-lod-trees) section for `TileNode`
@@ -691,7 +735,7 @@ fields and examples.
 ```python
 @dataclass
 class MeshData:
-    vertices:    ndarray  # (n, 3) float32, z-up local coordinates
+    vertices:    ndarray  # (n, 3) float64, z-up local coordinates
     faces:       ndarray  # (m, 3) uint32
     normals:     ndarray | None  # (n, 3) float32
     uvs:         ndarray | None  # (n, 2) float32
@@ -699,6 +743,12 @@ class MeshData:
     texture_uri: str | None
     name:        str | None
 ```
+
+`vertices` is coerced to `float64` on construction (any float dtype is
+accepted); see [Precision](#precision-float64-pipeline-float32-at-write-time)
+for why it stays `float64` through the pipeline and is only cast to `float32`
+at write time. `normals`/`uvs` stay `float32` since they don't need the extra
+range.
 
 Methods:
 - `mesh.compute_normals()` → `ndarray (n, 3)` — area-weighted smooth normals

@@ -21,7 +21,13 @@ from py3dtiles.tileset.content.pnts_feature_table import (
 
 from ..attributes import ColumnInfo, validate_and_classify
 from ..pointcloud import PointCloudData, PointCloudLike, normalize_pointcloud_input
-from ..tiling import build_tileset, compute_bounding_box, concat_pointclouds
+from ..tiling import (
+    DEFAULT_PRECISION_WARNING_THRESHOLD_M,
+    build_tileset,
+    compute_bounding_box,
+    concat_pointclouds,
+    to_float32_checked,
+)
 from ..transforms import rotate_yup_to_zup
 from .batch_table_utils import build_batch_table
 
@@ -31,6 +37,7 @@ def write_pnts_content(
     columns: list[ColumnInfo],
     up_axis: Literal["z", "y"],
     out_path: Path,
+    precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
 ) -> Any:
     """Build a PNTS tile from point clouds, write it to disk, and return its bounding volume.
 
@@ -49,6 +56,11 @@ def write_pnts_content(
         Input coordinate convention.  ``"y"`` triggers rotation to z-up.
     out_path : Path
         Full path of the ``.pnts`` file to write.
+    precision_warning_threshold_m : float, optional
+        Warn if quantizing this tile's positions to the PNTS float32 storage
+        format loses more than this many metres of precision. ``None``
+        disables the check. See
+        :func:`~threedtiles_writer.tiling.to_float32_checked`.
 
     Returns
     -------
@@ -79,7 +91,9 @@ def write_pnts_content(
 
     pnts = Pnts.from_features(
         header,
-        positions.astype(np.float32).ravel(),
+        to_float32_checked(
+            positions, str(out_path), precision_warning_threshold_m
+        ).ravel(),
         colors.astype(np.uint8).ravel() if colors is not None else None,
         normals.astype(np.float32).ravel() if normals is not None else None,
     )
@@ -103,6 +117,7 @@ def write_pointcloud_v1_0(
     geometric_error: float = 100.0,
     refine: Literal["REPLACE", "ADD"] = "ADD",
     overwrite: bool = False,
+    precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
 ) -> TileSet:
     """Write a **3D Tiles 1.0** point-cloud tileset (PNTS + Batch Table).
 
@@ -142,6 +157,11 @@ def write_pointcloud_v1_0(
     overwrite : bool, optional
         When ``True`` an existing ``tileset.json`` is replaced; otherwise a
         pre-existing one raises :exc:`FileExistsError`.
+    precision_warning_threshold_m : float, optional
+        Warn if quantizing positions to the PNTS float32 storage format loses
+        more than this many metres of precision (default 1 mm). Pass ``None``
+        to disable the check. See
+        :func:`~threedtiles_writer.tiling.to_float32_checked`.
 
     Returns
     -------
@@ -177,7 +197,13 @@ def write_pointcloud_v1_0(
 
     ts, root = build_tileset("1.0", geometric_error, refine, transform)
 
-    bv = write_pnts_content(cloud_list, columns, up_axis, tile_dir / "tile_0.pnts")
+    bv = write_pnts_content(
+        cloud_list,
+        columns,
+        up_axis,
+        tile_dir / "tile_0.pnts",
+        precision_warning_threshold_m,
+    )
     root.bounding_volume = bv
     root.content_uri = Path("tiles/tile_0.pnts")
 

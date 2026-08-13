@@ -64,9 +64,14 @@ PNTS positions
    are **not** rotated.
 
 Keep geometry in a **local** frame (small coordinates) and place the whole
-tileset with a ``transform`` — this preserves ``float32`` precision per tile.
-:func:`~threedtiles_writer.ecef_transform` builds a georeferenced east-north-up
-matrix; see :doc:`user_guide` and the transforms API.
+tileset with a ``transform``. :func:`~threedtiles_writer.ecef_transform` builds
+a georeferenced east-north-up matrix; see :doc:`user_guide` and the transforms
+API.
+
+Coordinates stay full-precision (``float64``) through the pipeline and are
+only quantized to the glTF/PNTS-mandated ``float32`` once, at write time, so
+a tile far from the local origin can still lose meaningful precision there —
+see :ref:`precision` for the warning this triggers and how to tune it.
 
 Refinement and geometric error
 ------------------------------

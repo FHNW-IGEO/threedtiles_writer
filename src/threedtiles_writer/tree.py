@@ -36,7 +36,7 @@ from .content import MeshContent, PointCloudContent, TileContent
 from .exceptions import Tiles3dWriterError
 from .mesh import MeshData
 from .pointcloud import PointCloudData
-from .tiling import to_spec_version
+from .tiling import DEFAULT_PRECISION_WARNING_THRESHOLD_M, to_spec_version
 
 Version = Literal["1.0", "1.1"]
 Refine = Literal["REPLACE", "ADD"]
@@ -216,6 +216,10 @@ class _TreeContext:
     no_data : Mapping[str, int | float], optional
         Per-attribute-column "no data" no_data_value, applied to every node
         (see :func:`~threedtiles_writer.validate_and_classify`).
+    precision_warning_threshold_m : float, optional
+        Per-tile float32-quantization precision-loss warning threshold,
+        forwarded to every content writer (see
+        :func:`~threedtiles_writer.tiling.to_float32_checked`).
     """
 
     tile_dir: Path
@@ -224,6 +228,7 @@ class _TreeContext:
     binary: bool
     counter: "itertools.count[int]"
     no_data: Mapping[str, int | float] | None = None
+    precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M
 
 
 def _write_content(
@@ -272,7 +277,14 @@ def _write_content(
             f"Tile node {node.name or '<unnamed>'!r} resolved to zero {content.label}."
         )
     columns = validate_and_classify(node.attributes or {}, len(features), ctx.no_data)
-    bv = content.write(features, columns, ctx.up_axis, path, ctx.version)
+    bv = content.write(
+        features,
+        columns,
+        ctx.up_axis,
+        path,
+        ctx.version,
+        ctx.precision_warning_threshold_m,
+    )
     return bv, ext
 
 
@@ -336,6 +348,7 @@ def write_tileset_tree(
     binary: bool = True,
     overwrite: bool = False,
     no_data: Mapping[str, int | float] | None = None,
+    precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
 ) -> TileSet:
     """Write a hierarchical 3D Tiles tileset from a tree of :class:`TileNode`.
 
@@ -373,6 +386,11 @@ def write_tileset_tree(
         numeric columns and only written for ``version="1.1"`` (3D Tiles 1.0
         Batch Tables have no ``noData`` concept); the no_data_value itself
         is expected to already be present in the column data.
+    precision_warning_threshold_m : float, optional
+        Warn if quantizing a tile's coordinates to the final float32 storage
+        format loses more than this many metres of precision (default 1 mm).
+        Pass ``None`` to disable the check. See
+        :func:`~threedtiles_writer.tiling.to_float32_checked`.
 
     Returns
     -------
@@ -426,6 +444,7 @@ def write_tileset_tree(
         binary=binary,
         counter=itertools.count(),
         no_data=no_data,
+        precision_warning_threshold_m=precision_warning_threshold_m,
     )
     ts.root_tile = _build_tile(root, ctx)
 
@@ -566,7 +585,11 @@ def bake_transform(
     Positions are transformed by the affine ``matrix`` (``p' = M · [x, y, z, 1]``);
     normals, if present, are transformed by the inverse-transpose of the linear
     part so they stay correct under non-uniform scale, then re-normalised.  Colours
-    and attributes are carried over unchanged.
+    and attributes are carried over unchanged. The arithmetic runs in the matrix's
+    own dtype (float64) but the result is cast back to each array's original dtype
+    (float64 for positions, float32 for normals), so repeated recentering (e.g. one
+    call per tile in `apply_tile_transforms`) never quantizes positions before the
+    final glTF/PNTS write.
 
     Use this when you want to move the geometry itself, rather than set a tile
     transform.  (Do not both bake a matrix here **and** set the same matrix as a
@@ -599,15 +622,15 @@ def bake_transform(
     translation = m[:3, 3]
 
     def _positions(p: np.ndarray) -> np.ndarray:
-        """Apply the affine to an (n, 3) position array."""
-        return ((linear @ p.T).T + translation).astype(np.float32)
+        """Apply the affine to an (n, 3) position array, preserving its dtype."""
+        return ((linear @ p.T).T + translation).astype(p.dtype)
 
     def _normals(n: np.ndarray) -> np.ndarray:
         """Transform an (n, 3) normal array by the inverse-transpose, re-normalised."""
         nrm = (np.linalg.inv(linear).T @ n.T).T
         lengths = np.linalg.norm(nrm, axis=1, keepdims=True)
         lengths = np.where(lengths == 0, 1.0, lengths)
-        return (nrm / lengths).astype(np.float32)
+        return (nrm / lengths).astype(n.dtype)
 
     if isinstance(obj, MeshData):
         return replace(

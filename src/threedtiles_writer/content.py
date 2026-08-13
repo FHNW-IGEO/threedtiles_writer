@@ -28,7 +28,7 @@ from .pointcloud import (
     PointCloudLike,
     normalize_pointcloud_input,
 )
-from .tiling import SUPPORTED_VERSIONS
+from .tiling import DEFAULT_PRECISION_WARNING_THRESHOLD_M, SUPPORTED_VERSIONS
 from .writers.writer_pnts import write_pnts_content
 from .writers.writer_points_glb import write_points_glb_content
 from .writers.writer_v10 import write_b3dm_content
@@ -123,6 +123,7 @@ class TileContent(ABC):
         up_axis: UpAxis,
         out_path: Path,
         version: Version,
+        precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
     ) -> Any:
         """Write ``features`` to ``out_path`` and return the resulting bounding volume.
 
@@ -138,6 +139,11 @@ class TileContent(ABC):
             Full path (with extension) of the content file to write.
         version : {"1.0", "1.1"}
             Output spec version; selects the content writer.
+        precision_warning_threshold_m : float, optional
+            Warn if quantizing coordinates to the final float32 storage format
+            loses more than this many metres of precision. ``None`` disables
+            the check. See
+            :func:`~threedtiles_writer.tiling.to_float32_checked`.
 
         Returns
         -------
@@ -196,12 +202,17 @@ class MeshContent(TileContent):
         up_axis: UpAxis,
         out_path: Path,
         version: Version,
+        precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
     ) -> Any:
         """See :meth:`TileContent.write`; dispatches to the GLB or B3DM writer."""
         if version == "1.1":
-            return write_glb_content(features, columns, up_axis, out_path)
+            return write_glb_content(
+                features, columns, up_axis, out_path, precision_warning_threshold_m
+            )
         if version == "1.0":
-            return write_b3dm_content(features, columns, up_axis, out_path)
+            return write_b3dm_content(
+                features, columns, up_axis, out_path, precision_warning_threshold_m
+            )
         raise UnsupportedVersionError(
             f"Unsupported 3D Tiles version {version!r}; expected one of {SUPPORTED_VERSIONS}."
         )
@@ -245,13 +256,16 @@ class PointCloudContent(TileContent):
         up_axis: UpAxis,
         out_path: Path,
         version: Version,
+        precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
     ) -> Any:
         """See :meth:`TileContent.write`; dispatches to the GLB-points or PNTS writer."""
         if version == "1.0":
-            return write_pnts_content(features, columns, up_axis, out_path)
+            return write_pnts_content(
+                features, columns, up_axis, out_path, precision_warning_threshold_m
+            )
         if version == "1.1":
             return write_points_glb_content(
-                features, columns, up_axis, out_path
+                features, columns, up_axis, out_path, precision_warning_threshold_m
             )
         raise UnsupportedVersionError(
             f"Unsupported 3D Tiles version {version!r}; expected one of {SUPPORTED_VERSIONS}."

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Literal, Mapping, Sequence
 
 import numpy as np
+import numpy.typing as npt
 import pygltflib
 
 from py3dtiles.tileset import TileSet
@@ -23,7 +24,13 @@ from py3dtiles.tileset.content.gltf import Gltf
 
 from ..attributes import ColumnInfo, validate_and_classify
 from ..pointcloud import PointCloudData, PointCloudLike, normalize_pointcloud_input
-from ..tiling import build_tileset, compute_bounding_box, concat_pointclouds
+from ..tiling import (
+    DEFAULT_PRECISION_WARNING_THRESHOLD_M,
+    build_tileset,
+    compute_bounding_box,
+    concat_pointclouds,
+    to_float32_checked,
+)
 from ..transforms import rotate_zup_to_yup
 from .metadata_gltf import _append_accessor, _append_buffer_view, inject_metadata
 
@@ -44,8 +51,17 @@ def _base_gltf() -> pygltflib.GLTF2:
 def _build_points_gltf(
     clouds: list[PointCloudData],
     up_axis: Literal["z", "y"],
+    out_path: Path,
+    precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
 ) -> tuple[pygltflib.GLTF2, np.ndarray, np.ndarray]:
     """Assemble a glTF ``POINTS`` primitive from a group of point clouds.
+
+    Parameters
+    ----------
+    out_path : Path
+        Destination file, used only to label a precision-loss warning.
+    precision_warning_threshold_m : float, optional
+        See :func:`~threedtiles_writer.tiling.to_float32_checked`.
 
     Returns
     -------
@@ -58,9 +74,12 @@ def _build_points_gltf(
     """
     positions_zup, colors, _normals, feature_ids = concat_pointclouds(clouds)
 
-    positions = (
+    positions: npt.NDArray[np.floating] = (
         rotate_zup_to_yup(positions_zup) if up_axis == "z" else positions_zup
-    ).astype(np.float32)
+    )
+    positions = to_float32_checked(
+        positions, str(out_path), precision_warning_threshold_m
+    )
 
     gltf = _base_gltf()
 
@@ -105,6 +124,7 @@ def write_points_glb_content(
     columns: list[ColumnInfo],
     up_axis: Literal["z", "y"],
     out_path: Path,
+    precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
 ) -> Any:
     """Build a glTF/GLB POINTS tile, write it to disk, and return its bounding volume.
 
@@ -122,13 +142,20 @@ def write_points_glb_content(
         Input coordinate convention.  ``"z"`` triggers rotation to y-up.
     out_path : Path
         Full path of the file to write (``.glb`` → binary, else glTF + ``.bin``).
+    precision_warning_threshold_m : float, optional
+        Warn if quantizing this tile's positions to the glTF float32 storage
+        format loses more than this many metres of precision. ``None``
+        disables the check. See
+        :func:`~threedtiles_writer.tiling.to_float32_checked`.
 
     Returns
     -------
     BoundingVolumeBox
         Bounding volume in tileset CRS (z-up).
     """
-    gltf, positions_zup, feature_ids = _build_points_gltf(clouds, up_axis)
+    gltf, positions_zup, feature_ids = _build_points_gltf(
+        clouds, up_axis, out_path, precision_warning_threshold_m
+    )
 
     bv = compute_bounding_box(positions_zup)
 
@@ -150,6 +177,7 @@ def write_pointcloud_v1_1(
     refine: Literal["REPLACE", "ADD"] = "ADD",
     binary: bool = True,
     overwrite: bool = False,
+    precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
 ) -> TileSet:
     """Write a **3D Tiles 1.1** point-cloud tileset (glTF ``POINTS`` + structural metadata).
 
@@ -191,6 +219,11 @@ def write_pointcloud_v1_1(
     overwrite : bool, optional
         When ``True`` an existing ``tileset.json`` is replaced; otherwise a
         pre-existing one raises :exc:`FileExistsError`.
+    precision_warning_threshold_m : float, optional
+        Warn if quantizing positions to the glTF float32 storage format loses
+        more than this many metres of precision (default 1 mm). Pass ``None``
+        to disable the check. See
+        :func:`~threedtiles_writer.tiling.to_float32_checked`.
 
     Returns
     -------
@@ -226,7 +259,9 @@ def write_pointcloud_v1_1(
     ts, root = build_tileset("1.1", geometric_error, refine, transform)
 
     fname = f"tile_0{'.glb' if binary else '.gltf'}"
-    bv = write_points_glb_content(cloud_list, columns, up_axis, tile_dir / fname)
+    bv = write_points_glb_content(
+        cloud_list, columns, up_axis, tile_dir / fname, precision_warning_threshold_m
+    )
     root.bounding_volume = bv
     root.content_uri = Path(f"tiles/{fname}")
 

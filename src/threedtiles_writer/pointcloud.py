@@ -27,9 +27,13 @@ class PointCloudData:
     Parameters
     ----------
     positions : numpy.ndarray
-        Point positions, shape ``(n, 3)``, dtype ``float32``.  Coordinates must
+        Point positions, shape ``(n, 3)``, dtype ``float64``.  Coordinates must
         be in the local frame of the tileset (z-up by default; set
         ``up_axis="y"`` in the writer functions if your data is already y-up).
+        Held as float64 through the whole pipeline; only cast to the
+        glTF/PNTS-mandated float32 at the very end, by the content writers,
+        which warn if that final cast measurably loses precision (see
+        :func:`~threedtiles_writer.tiling.to_float32_checked`).
     colors : numpy.ndarray, optional
         Per-point colours, shape ``(n, 3)`` (RGB) or ``(n, 4)`` (RGBA), dtype
         ``uint8``.  Float colours in ``[0, 1]`` are accepted and scaled to
@@ -57,14 +61,14 @@ class PointCloudData:
     >>> cloud = PointCloudData(positions=pts, colors=rgb, name="scan")
     """
 
-    positions: npt.NDArray[np.float32]
+    positions: npt.NDArray[np.float64]
     colors: npt.NDArray[np.uint8] | None = None
     normals: npt.NDArray[np.float32] | None = None
     attributes: Mapping[str, Any] | None = None
     name: str | None = None
 
     def __post_init__(self) -> None:
-        self.positions = np.asarray(self.positions, dtype=np.float32)
+        self.positions = np.asarray(self.positions, dtype=np.float64)
         if self.positions.ndim != 2 or self.positions.shape[1] != 3:
             raise InvalidPointCloudError(
                 f"positions must be (n, 3); got shape {self.positions.shape}"
@@ -131,7 +135,7 @@ def as_pointcloud_data(obj: PointCloudLike) -> PointCloudData:
         return obj
 
     if isinstance(obj, np.ndarray):
-        return PointCloudData(positions=np.asarray(obj, dtype=np.float32))
+        return PointCloudData(positions=np.asarray(obj, dtype=np.float64))
 
     try:
         import trimesh  # type: ignore[import]
@@ -141,7 +145,7 @@ def as_pointcloud_data(obj: PointCloudLike) -> PointCloudData:
             if getattr(obj, "colors", None) is not None and len(obj.colors) > 0:
                 colors = np.asarray(obj.colors)
             return PointCloudData(
-                positions=np.asarray(obj.vertices, dtype=np.float32),
+                positions=np.asarray(obj.vertices, dtype=np.float64),
                 colors=colors,
             )
     except ImportError:
@@ -153,7 +157,7 @@ def as_pointcloud_data(obj: PointCloudLike) -> PointCloudData:
             colors = obj[1] if len(obj) > 1 and obj[1] is not None else None
             normals = obj[2] if len(obj) > 2 and obj[2] is not None else None
             return PointCloudData(
-                positions=np.asarray(positions, dtype=np.float32),
+                positions=np.asarray(positions, dtype=np.float64),
                 colors=colors,
                 normals=normals,
             )

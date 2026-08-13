@@ -37,6 +37,7 @@ from typing import Literal
 from py3dtiles.tileset import TileSet
 
 from .pointcloud import PointCloudData, PointCloudLike, normalize_pointcloud_input
+from .tiling import DEFAULT_PRECISION_WARNING_THRESHOLD_M
 from .tree import TileNode, write_tileset_tree
 
 
@@ -47,7 +48,7 @@ def _merge_clouds(clouds: list[PointCloudData]) -> PointCloudData:
     """
     if len(clouds) == 1:
         return clouds[0]
-    positions = np.vstack([c.positions for c in clouds]).astype(np.float32)
+    positions = np.vstack([c.positions for c in clouds]).astype(np.float64)
     colors = None
     if all(c.colors is not None for c in clouds):
         width = 4 if any(c.colors.shape[1] == 4 for c in clouds) else 3
@@ -65,7 +66,7 @@ def _merge_clouds(clouds: list[PointCloudData]) -> PointCloudData:
 
 
 def _grid_subsample(
-    positions: npt.NDArray[np.float32],
+    positions: npt.NDArray[np.floating],
     indices: npt.NDArray[np.int64],
     bmin: npt.NDArray[np.float64],
     bmax: npt.NDArray[np.float64],
@@ -249,6 +250,7 @@ def write_pointcloud_tiled(
     up_axis: Literal["z", "y"] = "z",
     binary: bool = True,
     overwrite: bool = False,
+    precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
 ) -> TileSet:
     """Build an octree LOD tileset from a point cloud in one call.
 
@@ -276,6 +278,11 @@ def write_pointcloud_tiled(
         For ``version="1.1"`` only: ``True`` (default) writes ``.glb``.
     overwrite : bool, optional
         When ``True`` an existing ``tileset.json`` is replaced.
+    precision_warning_threshold_m : float, optional
+        Warn if quantizing a tile's positions to the glTF/PNTS float32 storage
+        format loses more than this many metres of precision (default 1 mm).
+        Pass ``None`` to disable the check. See
+        :func:`~threedtiles_writer.tiling.to_float32_checked`.
 
     Returns
     -------
@@ -304,4 +311,5 @@ def write_pointcloud_tiled(
         up_axis=up_axis,
         binary=binary,
         overwrite=overwrite,
+        precision_warning_threshold_m=precision_warning_threshold_m,
     )

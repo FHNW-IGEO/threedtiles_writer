@@ -229,3 +229,35 @@ WGS-84 ellipsoid:
    # pass as transform=T to any writer
 
 See :doc:`concepts` for the coordinate conventions behind this.
+
+.. _precision:
+
+Precision
+---------
+
+Vertex/point coordinates are carried as ``float64`` through the whole
+pipeline — mesh and point-cloud storage, :func:`~threedtiles_writer.bake_transform`,
+:func:`~threedtiles_writer.apply_tile_transforms`, the z-up/y-up rotation
+helpers — and are only cast down to the glTF/PNTS-mandated ``float32`` once,
+at the very end, inside each content writer. This means intermediate steps
+(recentering, repeated edits) never compound rounding error.
+
+That final cast is still unavoidable — glTF and PNTS both store positions as
+``float32`` — so tiles whose coordinates are far from the local origin (e.g.
+because a tile wasn't recentered before writing) still lose absolute
+precision there. Every writer checks for this and emits a ``UserWarning`` if
+the cast would lose more than 1 mm:
+
+.. code-block:: python
+
+   write_tileset_v1_1(mesh, "output/v11")
+   # UserWarning: output/v11/tiles/tile_0.glb: casting coordinates to float32
+   # loses up to 0.123 m of precision (threshold 0.001 m). Coordinates this far
+   # from the origin likely need an additional recentering step ...
+
+Adjust or disable the check with ``precision_warning_threshold_m`` (accepted
+by every writer function, default ``1e-3`` metres, ``None`` to disable):
+
+.. code-block:: python
+
+   write_tileset_v1_1(mesh, "output/v11", precision_warning_threshold_m=None)

@@ -5,6 +5,20 @@ All notable changes to this project are documented here. The format is loosely
 based on `Keep a Changelog <https://keepachangelog.com/>`_ and the project
 follows `Semantic Versioning <https://semver.org/>`_.
 
+Unreleased
+----------
+
+* **Behaviour change:** vertex/point coordinates (:attr:`MeshData.vertices
+  <threedtiles_writer.MeshData.vertices>`,
+  :attr:`PointCloudData.positions <threedtiles_writer.PointCloudData.positions>`)
+  are now held as ``float64`` through the whole pipeline and only quantized to
+  ``float32`` once, at write time, rather than on every intermediate step
+  (construction, rotation, baked transforms) — see :ref:`precision` for
+  details.
+* Every writer now accepts a ``precision_warning_threshold_m`` keyword
+  (default ``1e-3`` m) and warns if that final ``float32`` cast loses more
+  precision than the threshold; pass ``None`` to disable.
+
 0.1.0
 -----
 

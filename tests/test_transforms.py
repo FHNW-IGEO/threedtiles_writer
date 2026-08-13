@@ -2,7 +2,12 @@
 import numpy as np
 import pytest
 
-from threedtiles_writer.transforms import ecef_transform, geographic_to_geocentric, rotate_zup_to_yup
+from threedtiles_writer.transforms import (
+    ecef_transform,
+    geographic_to_geocentric,
+    rotate_yup_to_zup,
+    rotate_zup_to_yup,
+)
 
 
 def test_rotate_zup_to_yup_basic():
@@ -23,6 +28,45 @@ def test_rotate_preserves_x():
     pts = np.array([[3.0, 0.0, 0.0]], dtype=np.float32)
     result = rotate_zup_to_yup(pts)
     np.testing.assert_allclose(result, [[3.0, 0.0, 0.0]], atol=1e-6)
+
+
+def test_rotate_zup_to_yup_preserves_float64_dtype():
+    pts = np.array([[0.0, 0.0, 1.0]], dtype=np.float64)
+    result = rotate_zup_to_yup(pts)
+    assert result.dtype == np.float64
+
+
+def test_rotate_zup_to_yup_preserves_float32_dtype():
+    pts = np.array([[0.0, 0.0, 1.0]], dtype=np.float32)
+    result = rotate_zup_to_yup(pts)
+    assert result.dtype == np.float32
+
+
+def test_rotate_yup_to_zup_preserves_float64_dtype():
+    pts = np.array([[0.0, 1.0, 0.0]], dtype=np.float64)
+    result = rotate_yup_to_zup(pts)
+    assert result.dtype == np.float64
+
+
+def test_rotate_yup_to_zup_is_inverse_of_rotate_zup_to_yup():
+    pts = np.array([[1.0, 2.0, 3.0]], dtype=np.float64)
+    result = rotate_yup_to_zup(rotate_zup_to_yup(pts))
+    np.testing.assert_allclose(result, pts, atol=1e-9)
+
+
+def test_rotate_zup_to_yup_float64_preserves_large_magnitude_precision():
+    # A magnitude at which float32 can no longer represent the fractional part.
+    val = 4_000_000.123456
+    pts64 = np.array([[val, 0.0, 0.0]], dtype=np.float64)
+    result64 = rotate_zup_to_yup(pts64)
+    assert result64.dtype == np.float64
+    np.testing.assert_allclose(result64, [[val, 0.0, 0.0]], atol=1e-9)
+
+    pts32 = pts64.astype(np.float32)
+    result32 = rotate_zup_to_yup(pts32)
+    assert result32.dtype == np.float32
+    # float32 cannot represent this value exactly -- precision is measurably lost.
+    assert abs(float(result32[0, 0]) - val) > 1e-3
 
 
 def test_geographic_to_geocentric_scalar_shape():

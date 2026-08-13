@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Literal, Mapping, Sequence
 
 import numpy as np
+import numpy.typing as npt
 
 from py3dtiles.tileset import TileSet
 from py3dtiles.tileset.content.b3dm import B3dm
@@ -12,7 +13,13 @@ from py3dtiles.tileset.content.gltf_utils import GltfMesh, GltfPrimitive
 
 from ..attributes import ColumnInfo, validate_and_classify
 from ..mesh import MeshData, MeshLike, normalize_mesh_input
-from ..tiling import build_tileset, compute_bounding_box, concat_meshes
+from ..tiling import (
+    DEFAULT_PRECISION_WARNING_THRESHOLD_M,
+    build_tileset,
+    compute_bounding_box,
+    concat_meshes,
+    to_float32_checked,
+)
 from ..transforms import rotate_zup_to_yup
 from .batch_table_utils import build_batch_table
 
@@ -22,6 +29,7 @@ def write_b3dm_content(
     columns: list[ColumnInfo],
     up_axis: Literal["z", "y"],
     out_path: Path,
+    precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
 ) -> Any:
     """Build a B3DM tile from meshes, write it to disk, and return its bounding volume.
 
@@ -40,6 +48,11 @@ def write_b3dm_content(
         Input coordinate convention.  ``"z"`` triggers rotation to y-up.
     out_path : Path
         Full path of the ``.b3dm`` file to write.
+    precision_warning_threshold_m : float, optional
+        Warn if quantizing this tile's vertices to the glTF float32 storage
+        format loses more than this many metres of precision. ``None``
+        disables the check. See
+        :func:`~threedtiles_writer.tiling.to_float32_checked`.
 
     Returns
     -------
@@ -50,12 +63,17 @@ def write_b3dm_content(
 
     bv = compute_bounding_box(vertices_zup)
 
+    vertices: npt.NDArray[np.floating]
     if up_axis == "z":
         vertices = rotate_zup_to_yup(vertices_zup)
         normals = rotate_zup_to_yup(normals_zup) if normals_zup is not None else None
     else:
         vertices = vertices_zup
         normals = normals_zup
+
+    vertices = to_float32_checked(
+        vertices, str(out_path), precision_warning_threshold_m
+    )
 
     bt = build_batch_table(columns)
 
@@ -93,6 +111,7 @@ def write_tileset_v1_0(
     refine: Literal["REPLACE", "ADD"] = "REPLACE",
     overwrite: bool = False,
     no_data: Mapping[str, int | float] | None = None,
+    precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
 ) -> TileSet:
     """Write a **3D Tiles 1.0** tileset (B3DM + Batch Table).
 
@@ -149,6 +168,11 @@ def write_tileset_v1_0(
         effect here: 3D Tiles 1.0 Batch Tables have no ``noData`` schema
         slot. Pass a numeric column with the no_data_value already baked in
         if you want it to round-trip as ordinary data.
+    precision_warning_threshold_m : float, optional
+        Warn if quantizing vertices to the glTF float32 storage format loses
+        more than this many metres of precision (default 1 mm). Pass ``None``
+        to disable the check. See
+        :func:`~threedtiles_writer.tiling.to_float32_checked`.
 
     Returns
     -------
@@ -194,7 +218,13 @@ def write_tileset_v1_0(
 
     ts, root = build_tileset("1.0", geometric_error, refine, transform)
 
-    bv = write_b3dm_content(mesh_list, columns, up_axis, tile_dir / "tile_0.b3dm")
+    bv = write_b3dm_content(
+        mesh_list,
+        columns,
+        up_axis,
+        tile_dir / "tile_0.b3dm",
+        precision_warning_threshold_m,
+    )
     root.bounding_volume = bv
     root.content_uri = Path("tiles/tile_0.b3dm")
 

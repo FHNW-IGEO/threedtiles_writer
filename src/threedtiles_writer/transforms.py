@@ -32,6 +32,7 @@ Module-level constants
 from __future__ import annotations
 
 import math
+from typing import TypeVar
 
 import numpy as np
 import numpy.typing as npt
@@ -51,9 +52,12 @@ _R_ZUP_TO_YUP = np.array(
 _R_YUP_TO_ZUP = _R_ZUP_TO_YUP.T.astype(np.float32)
 
 
+_F = TypeVar("_F", bound=np.floating)
+
+
 def rotate_zup_to_yup(
-    vecs: npt.NDArray[np.float32],
-) -> npt.NDArray[np.float32]:
+    vecs: npt.NDArray[_F],
+) -> npt.NDArray[_F]:
     """Rotate an (n, 3) z-up array to y-up for glTF storage.
 
     Applies ``R @ v`` for each column vector ``v``.  Use for both vertex
@@ -63,15 +67,20 @@ def rotate_zup_to_yup(
     calling this function is required when storing z-up geometry in a glTF
     payload.
 
+    The output dtype matches the input's (float64 in, float64 out; float32 in,
+    float32 out) -- this preserves full precision for tile-local vertex
+    positions (typically float64) while leaving already-bounded normals
+    (typically float32) unchanged.
+
     Parameters
     ----------
     vecs : numpy.ndarray
-        Shape ``(n, 3)``, dtype ``float32``, in z-up.
+        Shape ``(n, 3)``, in z-up.
 
     Returns
     -------
     numpy.ndarray
-        Shape ``(n, 3)``, dtype ``float32``, in y-up.
+        Shape ``(n, 3)``, same dtype as ``vecs``, in y-up.
 
     Examples
     --------
@@ -80,12 +89,12 @@ def rotate_zup_to_yup(
     >>> rotate_zup_to_yup(pts)
     array([[0., 1., 0.]], dtype=float32)
     """
-    return (_R_ZUP_TO_YUP @ vecs.T).T.astype(np.float32)
+    return (_R_ZUP_TO_YUP @ vecs.T).T.astype(vecs.dtype)
 
 
 def rotate_yup_to_zup(
-    vecs: npt.NDArray[np.float32],
-) -> npt.NDArray[np.float32]:
+    vecs: npt.NDArray[_F],
+) -> npt.NDArray[_F]:
     """Rotate an (n, 3) y-up array to z-up (the inverse of :func:`rotate_zup_to_yup`).
 
     Use this for content stored directly in the tileset CRS (e.g. PNTS point
@@ -93,17 +102,19 @@ def rotate_yup_to_zup(
     are not subject to the runtime y-up correction, so y-up input must be
     rotated into z-up at write time.
 
+    The output dtype matches the input's; see :func:`rotate_zup_to_yup`.
+
     Parameters
     ----------
     vecs : numpy.ndarray
-        Shape ``(n, 3)``, dtype ``float32``, in y-up.
+        Shape ``(n, 3)``, in y-up.
 
     Returns
     -------
     numpy.ndarray
-        Shape ``(n, 3)``, dtype ``float32``, in z-up.
+        Shape ``(n, 3)``, same dtype as ``vecs``, in z-up.
     """
-    return (_R_YUP_TO_ZUP @ vecs.T).T.astype(np.float32)
+    return (_R_YUP_TO_ZUP @ vecs.T).T.astype(vecs.dtype)
 
 
 def identity_transform() -> npt.NDArray[np.float64]:

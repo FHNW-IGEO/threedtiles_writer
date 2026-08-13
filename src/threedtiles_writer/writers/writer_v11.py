@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Literal, Mapping, Sequence
 
 import numpy as np
+import numpy.typing as npt
 import pygltflib
 
 from py3dtiles.tileset import TileSet
@@ -14,7 +15,13 @@ from py3dtiles.tileset.content.gltf_utils import GltfMesh, GltfPrimitive
 
 from ..attributes import ColumnInfo, validate_and_classify
 from ..mesh import MeshData, MeshLike, normalize_mesh_input
-from ..tiling import build_tileset, compute_bounding_box, concat_meshes
+from ..tiling import (
+    DEFAULT_PRECISION_WARNING_THRESHOLD_M,
+    build_tileset,
+    compute_bounding_box,
+    concat_meshes,
+    to_float32_checked,
+)
 from ..transforms import rotate_zup_to_yup
 from .metadata_gltf import inject_metadata
 
@@ -22,6 +29,8 @@ from .metadata_gltf import inject_metadata
 def _build_gltf_mesh(
     meshes: list[MeshData],
     up_axis: Literal["z", "y"],
+    out_path: Path,
+    precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
 ) -> tuple[pygltflib.GLTF2, np.ndarray, np.ndarray]:
     """Assemble a ``pygltflib.GLTF2`` object from a group of meshes.
 
@@ -31,19 +40,24 @@ def _build_gltf_mesh(
         Meshes to combine into a single glTF mesh.
     up_axis : {"z", "y"}
         Input coordinate convention.  ``"z"`` triggers rotation to y-up.
+    out_path : Path
+        Destination file, used only to label a precision-loss warning.
+    precision_warning_threshold_m : float, optional
+        See :func:`~threedtiles_writer.tiling.to_float32_checked`.
 
     Returns
     -------
     gltf2 : pygltflib.GLTF2
         glTF object ready for metadata injection and GLB serialisation.
     vertices_zup : numpy.ndarray
-        Shape ``(n, 3)``, dtype ``float32``, original z-up coordinates (used
+        Shape ``(n, 3)``, dtype ``float64``, original z-up coordinates (used
         for bounding volume computation).
     feature_ids : numpy.ndarray
         Shape ``(n,)``, dtype ``uint32``, per-vertex feature indices.
     """
     vertices_zup, faces, normals_zup, uvs, feature_ids = concat_meshes(meshes)
 
+    vertices: npt.NDArray[np.floating]
     if up_axis == "z":
         vertices = rotate_zup_to_yup(vertices_zup)
         normals = (
@@ -52,6 +66,10 @@ def _build_gltf_mesh(
     else:
         vertices = vertices_zup
         normals = normals_zup
+
+    vertices = to_float32_checked(
+        vertices, str(out_path), precision_warning_threshold_m
+    )
 
     primitives = []
     face_offset = 0
@@ -84,6 +102,7 @@ def write_glb_content(
     columns: list[ColumnInfo],
     up_axis: Literal["z", "y"],
     out_path: Path,
+    precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
 ) -> Any:
     """Build a glTF/GLB tile from meshes, write it to disk, and return its bounding volume.
 
@@ -103,13 +122,20 @@ def write_glb_content(
     out_path : Path
         Full path of the file to write.  The GLB-vs-glTF format is selected by
         the extension (``.glb`` → binary, otherwise JSON + companion ``.bin``).
+    precision_warning_threshold_m : float, optional
+        Warn if quantizing this tile's vertices to the glTF float32 storage
+        format loses more than this many metres of precision. ``None``
+        disables the check. See
+        :func:`~threedtiles_writer.tiling.to_float32_checked`.
 
     Returns
     -------
     BoundingVolumeBox
         Bounding volume in tileset CRS (z-up).
     """
-    gltf2, vertices_zup, feature_ids = _build_gltf_mesh(meshes, up_axis)
+    gltf2, vertices_zup, feature_ids = _build_gltf_mesh(
+        meshes, up_axis, out_path, precision_warning_threshold_m
+    )
 
     bv = compute_bounding_box(vertices_zup)
 
@@ -132,6 +158,7 @@ def write_tileset_v1_1(
     binary: bool = True,
     overwrite: bool = False,
     no_data: Mapping[str, int | float] | None = None,
+    precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
 ) -> TileSet:
     """Write a **3D Tiles 1.1** tileset (glTF + EXT_mesh_features / EXT_structural_metadata).
 
@@ -201,6 +228,11 @@ def write_tileset_v1_1(
         meaningful for numeric columns; the no_data_value itself is
         expected to already be present in the column data (this only adds
         the schema annotation, it does not substitute values).
+    precision_warning_threshold_m : float, optional
+        Warn if quantizing vertices to the glTF float32 storage format loses
+        more than this many metres of precision (default 1 mm). Pass ``None``
+        to disable the check. See
+        :func:`~threedtiles_writer.tiling.to_float32_checked`.
 
     Returns
     -------
@@ -257,7 +289,9 @@ def write_tileset_v1_1(
     ts, root = build_tileset("1.1", geometric_error, refine, transform)
 
     fname = f"tile_0{'.glb' if binary else '.gltf'}"
-    bv = write_glb_content(mesh_list, columns, up_axis, tile_dir / fname)
+    bv = write_glb_content(
+        mesh_list, columns, up_axis, tile_dir / fname, precision_warning_threshold_m
+    )
     root.bounding_volume = bv
     root.content_uri = Path(f"tiles/{fname}")
 

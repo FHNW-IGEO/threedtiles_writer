@@ -44,6 +44,7 @@ import numpy.typing as npt
 from py3dtiles.tileset import TileSet
 
 from .mesh import MeshData, MeshLike, normalize_mesh_input
+from .tiling import DEFAULT_PRECISION_WARNING_THRESHOLD_M
 from .tree import TileNode, write_tileset_tree
 
 Strategy = Literal["quadtree", "kdtree"]
@@ -390,6 +391,7 @@ def write_mesh_tiled(
     up_axis: Literal["z", "y"] = "z",
     binary: bool = True,
     overwrite: bool = False,
+    precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
 ) -> TileSet:
     """Build a quadtree / k-d tree tileset from building meshes in one call.
 
@@ -421,6 +423,11 @@ def write_mesh_tiled(
         For ``version="1.1"`` only: ``True`` (default) writes ``.glb``.
     overwrite : bool, optional
         When ``True`` an existing ``tileset.json`` is replaced.
+    precision_warning_threshold_m : float, optional
+        Warn if quantizing a tile's vertices to the glTF/B3DM float32 storage
+        format loses more than this many metres of precision (default 1 mm).
+        Pass ``None`` to disable the check. See
+        :func:`~threedtiles_writer.tiling.to_float32_checked`.
 
     Returns
     -------
@@ -456,4 +463,5 @@ def write_mesh_tiled(
         up_axis=up_axis,
         binary=binary,
         overwrite=overwrite,
+        precision_warning_threshold_m=precision_warning_threshold_m,
     )

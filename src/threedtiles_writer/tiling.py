@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Sequence
 
@@ -21,6 +22,60 @@ from .transforms import identity_transform
 
 #: 3D Tiles spec versions this package can write.
 SUPPORTED_VERSIONS: tuple[str, ...] = ("1.0", "1.1")
+
+#: Default maximum tolerated float32-round-trip error (metres) for
+#: :func:`to_float32_checked`, applied by every content writer's
+#: ``precision_warning_threshold_m`` parameter.
+DEFAULT_PRECISION_WARNING_THRESHOLD_M: float = 1e-3
+
+
+def to_float32_checked(
+    coords: npt.NDArray[np.floating],
+    label: str,
+    threshold: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
+) -> npt.NDArray[np.float32]:
+    """Cast ``coords`` to float32, warning if the cast measurably loses precision.
+
+    This is the one place tile-local vertex/point coordinates are quantized to
+    the glTF/PNTS-mandated float32 storage format -- everywhere upstream
+    (``MeshData``, ``PointCloudData``, ``bake_transform``,
+    ``apply_tile_transforms``) keeps them in float64. Coordinates that are
+    still large in magnitude at this point (e.g. because a caller skipped
+    recentering the tile onto a local origin) lose absolute precision when
+    quantized; this warns instead of silently degrading the output.
+
+    Parameters
+    ----------
+    coords : numpy.ndarray
+        Coordinates about to be written into a float32 buffer.
+    label : str
+        Identifies the affected tile/content in the warning message (e.g. the
+        output file path).
+    threshold : float, optional
+        Maximum tolerated per-component round-trip error, in the same units as
+        ``coords`` (metres for tileset coordinates). ``None`` disables the
+        check. Defaults to :data:`DEFAULT_PRECISION_WARNING_THRESHOLD_M`
+        (1 mm).
+
+    Returns
+    -------
+    numpy.ndarray
+        ``coords`` cast to float32.
+    """
+    quantized = coords.astype(np.float32)
+    if threshold is not None and coords.size:
+        error = np.abs(coords.astype(np.float64) - quantized.astype(np.float64))
+        max_error = float(error.max())
+        if max_error > threshold:
+            warnings.warn(
+                f"{label}: casting coordinates to float32 loses up to "
+                f"{max_error:.6g} m of precision (threshold {threshold:.6g} m). "
+                "Coordinates this far from the origin likely need an "
+                "additional recentering step (see apply_tile_transforms / "
+                "reduce_tile_coordinates) before writing.",
+                stacklevel=2,
+            )
+    return quantized
 
 
 def to_spec_version(version: str) -> SpecVersion:
@@ -54,7 +109,7 @@ def to_spec_version(version: str) -> SpecVersion:
 
 
 def compute_bounding_box(
-    vertices: npt.NDArray[np.float32],
+    vertices: npt.NDArray[np.floating],
 ) -> BoundingVolumeBox:
     """Build an axis-aligned ``BoundingVolumeBox`` from a vertex array.
 
@@ -66,7 +121,7 @@ def compute_bounding_box(
     Parameters
     ----------
     vertices : numpy.ndarray
-        Shape ``(n, 3)``, dtype ``float32``, in z-up tileset CRS.
+        Shape ``(n, 3)``, typically float64, in z-up tileset CRS.
 
     Returns
     -------
@@ -99,7 +154,7 @@ def compute_bounding_box(
 def concat_meshes(
     meshes: list[MeshData],
 ) -> tuple[
-    npt.NDArray[np.float32],
+    npt.NDArray[np.float64],
     npt.NDArray[np.uint32],
     npt.NDArray[np.float32] | None,
     npt.NDArray[np.float32] | None,
@@ -122,7 +177,9 @@ def concat_meshes(
     Returns
     -------
     vertices : numpy.ndarray
-        Shape ``(total_verts, 3)``, dtype ``float32``.
+        Shape ``(total_verts, 3)``, dtype ``float64`` (not yet quantized to
+        the glTF float32 storage format -- see
+        :func:`~threedtiles_writer.tiling.to_float32_checked`).
     faces : numpy.ndarray
         Shape ``(total_faces, 3)``, dtype ``uint32``, rebased indices.
     normals : numpy.ndarray or None
@@ -149,7 +206,7 @@ def concat_meshes(
         all_fids.append(np.full(n, fid, dtype=np.uint32))
         offset += n
 
-    vertices = np.vstack(all_v).astype(np.float32)
+    vertices = np.vstack(all_v).astype(np.float64)
     faces = np.vstack(all_f).astype(np.uint32)
     normals = np.vstack(all_n).astype(np.float32) if have_normals else None
     uvs = np.vstack(all_u).astype(np.float32) if have_uvs else None
@@ -160,7 +217,7 @@ def concat_meshes(
 def concat_pointclouds(
     clouds: list["PointCloudData"],
 ) -> tuple[
-    npt.NDArray[np.float32],
+    npt.NDArray[np.float64],
     npt.NDArray[np.uint8] | None,
     npt.NDArray[np.float32] | None,
     npt.NDArray[np.uint32],
@@ -182,7 +239,9 @@ def concat_pointclouds(
     Returns
     -------
     positions : numpy.ndarray
-        Shape ``(total_points, 3)``, dtype ``float32``.
+        Shape ``(total_points, 3)``, dtype ``float64`` (not yet quantized to
+        the glTF/PNTS float32 storage format -- see
+        :func:`~threedtiles_writer.tiling.to_float32_checked`).
     colors : numpy.ndarray or None
         Shape ``(total_points, 3 or 4)``, dtype ``uint8``, or ``None``.
     normals : numpy.ndarray or None
@@ -213,7 +272,7 @@ def concat_pointclouds(
             all_n.append(cloud.normals)
         all_fids.append(np.full(n, fid, dtype=np.uint32))
 
-    positions = np.vstack(all_p).astype(np.float32)
+    positions = np.vstack(all_p).astype(np.float64)
     colors = np.vstack(all_c).astype(np.uint8) if have_colors else None
     normals = np.vstack(all_n).astype(np.float32) if have_normals else None
     feature_ids = np.concatenate(all_fids).astype(np.uint32)

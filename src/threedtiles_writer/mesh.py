@@ -26,9 +26,14 @@ class MeshData:
     Parameters
     ----------
     vertices : numpy.ndarray
-        Vertex positions, shape ``(n, 3)``, dtype ``float32``.  Coordinates
+        Vertex positions, shape ``(n, 3)``, dtype ``float64``.  Coordinates
         must be in the local frame of the tileset (z-up by default; set
         ``up_axis="y"`` in the writer functions if your data is already y-up).
+        Held as float64 through the whole pipeline (mesh edits, tile-transform
+        recentering, ``bake_transform``); only cast to the glTF-mandated
+        float32 at the very end, by the content writers, which warn if that
+        final cast measurably loses precision (see
+        :func:`~threedtiles_writer.tiling.to_float32_checked`).
     faces : numpy.ndarray
         Triangle indices, shape ``(m, 3)``, integer dtype.  Each row is a
         triangle referencing three rows of ``vertices``.
@@ -60,7 +65,7 @@ class MeshData:
     >>> mesh = MeshData(vertices=vertices, faces=faces, name="triangle")
     """
 
-    vertices: npt.NDArray[np.float32]
+    vertices: npt.NDArray[np.float64]
     faces: npt.NDArray[np.uint32]
     normals: npt.NDArray[np.float32] | None = None
     uvs: npt.NDArray[np.float32] | None = None
@@ -69,7 +74,7 @@ class MeshData:
     name: str | None = None
 
     def __post_init__(self) -> None:
-        self.vertices = np.asarray(self.vertices, dtype=np.float32)
+        self.vertices = np.asarray(self.vertices, dtype=np.float64)
         self.faces = np.asarray(self.faces, dtype=np.uint32)
 
         if self.vertices.ndim != 2 or self.vertices.shape[1] != 3:
@@ -208,7 +213,7 @@ def as_mesh_data(obj: MeshLike) -> MeshData:
                 except Exception:
                     pass
             return MeshData(
-                vertices=np.asarray(obj.vertices, dtype=np.float32),
+                vertices=np.asarray(obj.vertices, dtype=np.float64),
                 faces=np.asarray(obj.faces, dtype=np.uint32),
                 normals=normals,
                 uvs=uvs,
@@ -225,7 +230,7 @@ def as_mesh_data(obj: MeshLike) -> MeshData:
         vertices, faces = obj[0], obj[1]
         normals = obj[2] if len(obj) > 2 else None
         return MeshData(
-            vertices=np.asarray(vertices, dtype=np.float32),
+            vertices=np.asarray(vertices, dtype=np.float64),
             faces=np.asarray(faces, dtype=np.uint32),
             normals=(
                 np.asarray(normals, dtype=np.float32)

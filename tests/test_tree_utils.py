@@ -129,3 +129,45 @@ def test_bake_transform_pointcloud():
 def test_bake_transform_bad_type():
     with pytest.raises(TypeError):
         bake_transform("not geometry", np.eye(4))
+
+
+def test_bake_transform_preserves_float64_vertex_dtype():
+    m = MeshData(
+        vertices=np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]], np.float64),
+        faces=np.array([[0, 1, 2]], np.uint32),
+    )
+    M = np.eye(4)
+    M[:3, 3] = [10, 20, 30]
+    out = bake_transform(m, M)
+    assert out.vertices.dtype == np.float64
+    assert np.allclose(out.vertices[0], [10, 20, 30])
+
+
+def test_bake_transform_normals_stay_float32():
+    m = MeshData(
+        vertices=np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]], np.float64),
+        faces=np.array([[0, 1, 2]], np.uint32),
+        normals=np.array([[0, 0, 1], [0, 0, 1], [0, 0, 1]], np.float32),
+    )
+    out = bake_transform(m, np.eye(4))
+    assert out.normals.dtype == np.float32
+
+
+def test_bake_transform_pointcloud_preserves_float64_positions_dtype():
+    c = PointCloudData(positions=np.array([[1, 1, 1]], np.float64))
+    M = np.eye(4)
+    M[:3, 3] = [1, 2, 3]
+    out = bake_transform(c, M)
+    assert out.positions.dtype == np.float64
+
+
+def test_bake_transform_preserves_large_magnitude_precision():
+    # A magnitude at which float32 can no longer represent the fractional part.
+    val = 4_000_000.123456
+    m = MeshData(
+        vertices=np.array([[val, 0.0, 0.0]], np.float64),
+        faces=np.array([[0, 0, 0]], np.uint32),
+    )
+    out = bake_transform(m, np.eye(4))  # identity: value should round-trip exactly
+    assert out.vertices.dtype == np.float64
+    np.testing.assert_allclose(out.vertices, [[val, 0.0, 0.0]], atol=1e-9)

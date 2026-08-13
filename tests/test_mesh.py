@@ -8,10 +8,10 @@ from threedtiles_writer.mesh import normalize_mesh_input
 
 
 def test_mesh_data_coerces_dtypes():
-    v = np.ones((4, 3), dtype=np.float64)
+    v = np.ones((4, 3), dtype=np.float32)
     f = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.int64)
     m = MeshData(vertices=v, faces=f)
-    assert m.vertices.dtype == np.float32
+    assert m.vertices.dtype == np.float64
     assert m.faces.dtype == np.uint32
 
 

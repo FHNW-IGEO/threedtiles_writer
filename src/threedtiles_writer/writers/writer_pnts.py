@@ -23,6 +23,7 @@ from ..attributes import ColumnInfo, validate_and_classify
 from ..pointcloud import PointCloudData, PointCloudLike, normalize_pointcloud_input
 from ..tiling import (
     DEFAULT_PRECISION_WARNING_THRESHOLD_M,
+    BoundingVolumeFn,
     build_tileset,
     compute_bounding_box,
     concat_pointclouds,
@@ -38,6 +39,7 @@ def write_pnts_content(
     up_axis: Literal["z", "y"],
     out_path: Path,
     precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
+    bounding_volume_fn: BoundingVolumeFn | None = None,
 ) -> Any:
     """Build a PNTS tile from point clouds, write it to disk, and return its bounding volume.
 
@@ -61,6 +63,11 @@ def write_pnts_content(
         format loses more than this many metres of precision. ``None``
         disables the check. See
         :func:`~threedtiles_writer.tiling.to_float32_checked`.
+    bounding_volume_fn : callable, optional
+        Strategy used to compute this tile's bounding volume from its z-up
+        positions. Defaults to :func:`~threedtiles_writer.tiling.compute_bounding_box`
+        (AABB); pass :func:`~threedtiles_writer.tiling.compute_oriented_bounding_box`
+        for a tighter, rotated box.
 
     Returns
     -------
@@ -74,7 +81,7 @@ def write_pnts_content(
         if normals is not None:
             normals = rotate_yup_to_zup(normals)
 
-    bv = compute_bounding_box(positions)
+    bv = (bounding_volume_fn or compute_bounding_box)(positions)
 
     n_points = len(positions)
     color_semantic = None
@@ -118,6 +125,7 @@ def write_pointcloud_v1_0(
     refine: Literal["REPLACE", "ADD"] = "ADD",
     overwrite: bool = False,
     precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
+    bounding_volume_fn: BoundingVolumeFn | None = None,
 ) -> TileSet:
     """Write a **3D Tiles 1.0** point-cloud tileset (PNTS + Batch Table).
 
@@ -162,6 +170,12 @@ def write_pointcloud_v1_0(
         more than this many metres of precision (default 1 mm). Pass ``None``
         to disable the check. See
         :func:`~threedtiles_writer.tiling.to_float32_checked`.
+    bounding_volume_fn : callable, optional
+        Strategy used to compute the root tile's bounding volume from its
+        z-up positions. Defaults to
+        :func:`~threedtiles_writer.tiling.compute_bounding_box` (AABB); pass
+        :func:`~threedtiles_writer.tiling.compute_oriented_bounding_box` for a
+        tighter, rotated box.
 
     Returns
     -------
@@ -203,6 +217,7 @@ def write_pointcloud_v1_0(
         up_axis,
         tile_dir / "tile_0.pnts",
         precision_warning_threshold_m,
+        bounding_volume_fn,
     )
     root.bounding_volume = bv
     root.content_uri = Path("tiles/tile_0.pnts")

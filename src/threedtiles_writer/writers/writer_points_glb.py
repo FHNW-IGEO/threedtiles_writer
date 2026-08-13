@@ -26,6 +26,7 @@ from ..attributes import ColumnInfo, validate_and_classify
 from ..pointcloud import PointCloudData, PointCloudLike, normalize_pointcloud_input
 from ..tiling import (
     DEFAULT_PRECISION_WARNING_THRESHOLD_M,
+    BoundingVolumeFn,
     build_tileset,
     compute_bounding_box,
     concat_pointclouds,
@@ -125,6 +126,7 @@ def write_points_glb_content(
     up_axis: Literal["z", "y"],
     out_path: Path,
     precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
+    bounding_volume_fn: BoundingVolumeFn | None = None,
 ) -> Any:
     """Build a glTF/GLB POINTS tile, write it to disk, and return its bounding volume.
 
@@ -147,6 +149,11 @@ def write_points_glb_content(
         format loses more than this many metres of precision. ``None``
         disables the check. See
         :func:`~threedtiles_writer.tiling.to_float32_checked`.
+    bounding_volume_fn : callable, optional
+        Strategy used to compute this tile's bounding volume from its z-up
+        positions. Defaults to :func:`~threedtiles_writer.tiling.compute_bounding_box`
+        (AABB); pass :func:`~threedtiles_writer.tiling.compute_oriented_bounding_box`
+        for a tighter, rotated box.
 
     Returns
     -------
@@ -157,7 +164,7 @@ def write_points_glb_content(
         clouds, up_axis, out_path, precision_warning_threshold_m
     )
 
-    bv = compute_bounding_box(positions_zup)
+    bv = (bounding_volume_fn or compute_bounding_box)(positions_zup)
 
     if columns:
         gltf = inject_metadata(gltf, feature_ids, columns, len(clouds))
@@ -178,6 +185,7 @@ def write_pointcloud_v1_1(
     binary: bool = True,
     overwrite: bool = False,
     precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
+    bounding_volume_fn: BoundingVolumeFn | None = None,
 ) -> TileSet:
     """Write a **3D Tiles 1.1** point-cloud tileset (glTF ``POINTS`` + structural metadata).
 
@@ -224,6 +232,12 @@ def write_pointcloud_v1_1(
         more than this many metres of precision (default 1 mm). Pass ``None``
         to disable the check. See
         :func:`~threedtiles_writer.tiling.to_float32_checked`.
+    bounding_volume_fn : callable, optional
+        Strategy used to compute the root tile's bounding volume from its
+        z-up positions. Defaults to
+        :func:`~threedtiles_writer.tiling.compute_bounding_box` (AABB); pass
+        :func:`~threedtiles_writer.tiling.compute_oriented_bounding_box` for a
+        tighter, rotated box.
 
     Returns
     -------
@@ -260,7 +274,12 @@ def write_pointcloud_v1_1(
 
     fname = f"tile_0{'.glb' if binary else '.gltf'}"
     bv = write_points_glb_content(
-        cloud_list, columns, up_axis, tile_dir / fname, precision_warning_threshold_m
+        cloud_list,
+        columns,
+        up_axis,
+        tile_dir / fname,
+        precision_warning_threshold_m,
+        bounding_volume_fn,
     )
     root.bounding_volume = bv
     root.content_uri = Path(f"tiles/{fname}")

@@ -37,7 +37,7 @@ from typing import Literal
 from py3dtiles.tileset import TileSet
 
 from .pointcloud import PointCloudData, PointCloudLike, normalize_pointcloud_input
-from .tiling import DEFAULT_PRECISION_WARNING_THRESHOLD_M
+from .tiling import DEFAULT_PRECISION_WARNING_THRESHOLD_M, BoundingVolumeFn
 from .tree import TileNode, write_tileset_tree
 
 
@@ -251,6 +251,7 @@ def write_pointcloud_tiled(
     binary: bool = True,
     overwrite: bool = False,
     precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
+    bounding_volume_fn: BoundingVolumeFn | None = None,
 ) -> TileSet:
     """Build an octree LOD tileset from a point cloud in one call.
 
@@ -283,6 +284,12 @@ def write_pointcloud_tiled(
         format loses more than this many metres of precision (default 1 mm).
         Pass ``None`` to disable the check. See
         :func:`~threedtiles_writer.tiling.to_float32_checked`.
+    bounding_volume_fn : callable, optional
+        Strategy used to compute every tile's bounding volume from its z-up
+        positions. Defaults to
+        :func:`~threedtiles_writer.tiling.compute_bounding_box` (AABB); pass
+        :func:`~threedtiles_writer.tiling.compute_oriented_bounding_box` for a
+        tighter, rotated box.
 
     Returns
     -------
@@ -312,4 +319,5 @@ def write_pointcloud_tiled(
         binary=binary,
         overwrite=overwrite,
         precision_warning_threshold_m=precision_warning_threshold_m,
+        bounding_volume_fn=bounding_volume_fn,
     )

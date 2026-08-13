@@ -16,6 +16,11 @@ from .pointcloud import (
     normalize_pointcloud_input,
 )
 from .content import MeshContent, PointCloudContent, TileContent
+from .tiling import (
+    BoundingVolumeFn,
+    compute_bounding_box,
+    compute_oriented_bounding_box,
+)
 from .transforms import ecef_transform, geographic_to_geocentric, identity_transform
 from .tree import (
     TileNode,
@@ -49,6 +54,9 @@ __all__ = [
     "build_mesh_tree",
     "write_mesh_tiled",
     "write_external_index",
+    "compute_bounding_box",
+    "compute_oriented_bounding_box",
+    "BoundingVolumeFn",
     "TileNode",
     "TileContent",
     "MeshContent",

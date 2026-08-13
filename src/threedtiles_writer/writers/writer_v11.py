@@ -17,6 +17,7 @@ from ..attributes import ColumnInfo, validate_and_classify
 from ..mesh import MeshData, MeshLike, normalize_mesh_input
 from ..tiling import (
     DEFAULT_PRECISION_WARNING_THRESHOLD_M,
+    BoundingVolumeFn,
     build_tileset,
     compute_bounding_box,
     concat_meshes,
@@ -103,6 +104,7 @@ def write_glb_content(
     up_axis: Literal["z", "y"],
     out_path: Path,
     precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
+    bounding_volume_fn: BoundingVolumeFn | None = None,
 ) -> Any:
     """Build a glTF/GLB tile from meshes, write it to disk, and return its bounding volume.
 
@@ -127,6 +129,11 @@ def write_glb_content(
         format loses more than this many metres of precision. ``None``
         disables the check. See
         :func:`~threedtiles_writer.tiling.to_float32_checked`.
+    bounding_volume_fn : callable, optional
+        Strategy used to compute this tile's bounding volume from its z-up
+        vertices. Defaults to :func:`~threedtiles_writer.tiling.compute_bounding_box`
+        (AABB); pass :func:`~threedtiles_writer.tiling.compute_oriented_bounding_box`
+        for a tighter, rotated box.
 
     Returns
     -------
@@ -137,7 +144,7 @@ def write_glb_content(
         meshes, up_axis, out_path, precision_warning_threshold_m
     )
 
-    bv = compute_bounding_box(vertices_zup)
+    bv = (bounding_volume_fn or compute_bounding_box)(vertices_zup)
 
     if columns:
         gltf2 = inject_metadata(gltf2, feature_ids, columns, len(meshes))
@@ -159,6 +166,7 @@ def write_tileset_v1_1(
     overwrite: bool = False,
     no_data: Mapping[str, int | float] | None = None,
     precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
+    bounding_volume_fn: BoundingVolumeFn | None = None,
 ) -> TileSet:
     """Write a **3D Tiles 1.1** tileset (glTF + EXT_mesh_features / EXT_structural_metadata).
 
@@ -233,6 +241,12 @@ def write_tileset_v1_1(
         more than this many metres of precision (default 1 mm). Pass ``None``
         to disable the check. See
         :func:`~threedtiles_writer.tiling.to_float32_checked`.
+    bounding_volume_fn : callable, optional
+        Strategy used to compute the root tile's bounding volume from its
+        z-up vertices. Defaults to
+        :func:`~threedtiles_writer.tiling.compute_bounding_box` (AABB); pass
+        :func:`~threedtiles_writer.tiling.compute_oriented_bounding_box` for a
+        tighter, rotated box.
 
     Returns
     -------
@@ -290,7 +304,12 @@ def write_tileset_v1_1(
 
     fname = f"tile_0{'.glb' if binary else '.gltf'}"
     bv = write_glb_content(
-        mesh_list, columns, up_axis, tile_dir / fname, precision_warning_threshold_m
+        mesh_list,
+        columns,
+        up_axis,
+        tile_dir / fname,
+        precision_warning_threshold_m,
+        bounding_volume_fn,
     )
     root.bounding_volume = bv
     root.content_uri = Path(f"tiles/{fname}")

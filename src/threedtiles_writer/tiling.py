@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import warnings
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Sequence
+from typing import TYPE_CHECKING, Callable, Literal, Sequence
 
 import numpy as np
 import numpy.typing as npt
@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from .pointcloud import PointCloudData
 
 from py3dtiles.tileset import Tile, TileSet
+from py3dtiles.tileset.bounding_volume import BoundingVolume
 from py3dtiles.tileset.bounding_volume_box import BoundingVolumeBox
 from py3dtiles.tileset.tileset import SpecVersion
 
@@ -108,6 +109,14 @@ def to_spec_version(version: str) -> SpecVersion:
     )
 
 
+#: Pluggable bounding-volume computation strategy: takes an ``(n, 3)``
+#: vertex/point array in tileset CRS (z-up) and returns a bounding volume for
+#: it.  Passed as ``bounding_volume_fn`` to the writers; when ``None`` they
+#: default to :func:`compute_bounding_box` (AABB).  Any callable matching this
+#: signature works, e.g. :func:`compute_oriented_bounding_box`.
+BoundingVolumeFn = Callable[[npt.NDArray[np.floating]], BoundingVolume]
+
+
 def compute_bounding_box(
     vertices: npt.NDArray[np.floating],
 ) -> BoundingVolumeBox:
@@ -147,6 +156,62 @@ def compute_bounding_box(
             0.0,
             0.0,
             half[2],
+        ]
+    )
+
+
+def compute_oriented_bounding_box(
+    vertices: npt.NDArray[np.floating],
+) -> BoundingVolumeBox:
+    """Build an oriented ``BoundingVolumeBox`` (OBB) from a vertex array via PCA.
+
+    The box's three half-axes are aligned with the principal axes of the
+    vertex distribution (eigenvectors of the covariance matrix) instead of
+    the tileset's X/Y/Z axes, giving a tighter fit for geometry that is
+    rotated relative to those axes.  This is a PCA-based approximation, not
+    the true minimum-volume OBB.
+
+    Vertices must be expressed in tileset CRS (z-up); see
+    :func:`compute_bounding_box`.
+
+    Parameters
+    ----------
+    vertices : numpy.ndarray
+        Shape ``(n, 3)``, typically float64, in z-up tileset CRS.
+
+    Returns
+    -------
+    py3dtiles.tileset.bounding_volume_box.BoundingVolumeBox
+        A fully initialised bounding volume box (centre + three, generally
+        non-axis-aligned, half-axes).
+    """
+    pts = vertices.astype(np.float64)
+    mean = pts.mean(axis=0)
+    centered = pts - mean
+
+    _eigvals, eigvecs = np.linalg.eigh(np.cov(centered, rowvar=False))
+
+    local = centered @ eigvecs
+    mn = local.min(axis=0)
+    mx = local.max(axis=0)
+    half = (mx - mn) / 2.0
+    center = mean + eigvecs @ ((mn + mx) / 2.0)
+
+    axes = eigvecs * half
+    return BoundingVolumeBox.from_list(
+        [
+            center[0],
+            center[1],
+            center[2],
+            axes[0, 0],
+            axes[1, 0],
+            axes[2, 0],
+            axes[0, 1],
+            axes[1, 1],
+            axes[2, 1],
+            axes[0, 2],
+            axes[1, 2],
+            axes[2, 2],
         ]
     )
 

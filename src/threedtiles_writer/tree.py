@@ -36,7 +36,11 @@ from .content import MeshContent, PointCloudContent, TileContent
 from .exceptions import Tiles3dWriterError
 from .mesh import MeshData
 from .pointcloud import PointCloudData
-from .tiling import DEFAULT_PRECISION_WARNING_THRESHOLD_M, to_spec_version
+from .tiling import (
+    DEFAULT_PRECISION_WARNING_THRESHOLD_M,
+    BoundingVolumeFn,
+    to_spec_version,
+)
 
 Version = Literal["1.0", "1.1"]
 Refine = Literal["REPLACE", "ADD"]
@@ -220,6 +224,10 @@ class _TreeContext:
         Per-tile float32-quantization precision-loss warning threshold,
         forwarded to every content writer (see
         :func:`~threedtiles_writer.tiling.to_float32_checked`).
+    bounding_volume_fn : callable, optional
+        Strategy used to compute every node's bounding volume, forwarded to
+        every content writer (see
+        :func:`~threedtiles_writer.tiling.compute_bounding_box`).
     """
 
     tile_dir: Path
@@ -229,6 +237,7 @@ class _TreeContext:
     counter: "itertools.count[int]"
     no_data: Mapping[str, int | float] | None = None
     precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M
+    bounding_volume_fn: BoundingVolumeFn | None = None
 
 
 def _write_content(
@@ -284,6 +293,7 @@ def _write_content(
         path,
         ctx.version,
         ctx.precision_warning_threshold_m,
+        ctx.bounding_volume_fn,
     )
     return bv, ext
 
@@ -349,6 +359,7 @@ def write_tileset_tree(
     overwrite: bool = False,
     no_data: Mapping[str, int | float] | None = None,
     precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
+    bounding_volume_fn: BoundingVolumeFn | None = None,
 ) -> TileSet:
     """Write a hierarchical 3D Tiles tileset from a tree of :class:`TileNode`.
 
@@ -391,6 +402,12 @@ def write_tileset_tree(
         format loses more than this many metres of precision (default 1 mm).
         Pass ``None`` to disable the check. See
         :func:`~threedtiles_writer.tiling.to_float32_checked`.
+    bounding_volume_fn : callable, optional
+        Strategy used to compute every node's bounding volume from its
+        z-up vertices/positions. Defaults to
+        :func:`~threedtiles_writer.tiling.compute_bounding_box` (AABB); pass
+        :func:`~threedtiles_writer.tiling.compute_oriented_bounding_box` for a
+        tighter, rotated box.
 
     Returns
     -------
@@ -445,6 +462,7 @@ def write_tileset_tree(
         counter=itertools.count(),
         no_data=no_data,
         precision_warning_threshold_m=precision_warning_threshold_m,
+        bounding_volume_fn=bounding_volume_fn,
     )
     ts.root_tile = _build_tile(root, ctx)
 

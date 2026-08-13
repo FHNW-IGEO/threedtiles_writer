@@ -21,11 +21,11 @@ import pygltflib
 from py3dtiles.tileset import TileSet
 from py3dtiles.tileset.content.gltf import Gltf
 
-from .attributes import ColumnInfo, validate_and_classify
+from ..attributes import ColumnInfo, validate_and_classify
+from ..pointcloud import PointCloudData, PointCloudLike, normalize_pointcloud_input
+from ..tiling import build_tileset, compute_bounding_box, concat_pointclouds
+from ..transforms import rotate_zup_to_yup
 from .metadata_gltf import _append_accessor, _append_buffer_view, inject_metadata
-from .pointcloud import PointCloudData, PointCloudLike, normalize_pointcloud_input
-from .tiling import build_tileset, compute_bounding_box, concat_pointclouds
-from .transforms import rotate_zup_to_yup
 
 
 def _base_gltf() -> pygltflib.GLTF2:

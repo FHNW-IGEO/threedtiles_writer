@@ -10,11 +10,11 @@ from py3dtiles.tileset import TileSet
 from py3dtiles.tileset.content.b3dm import B3dm
 from py3dtiles.tileset.content.gltf_utils import GltfMesh, GltfPrimitive
 
-from .attributes import ColumnInfo, validate_and_classify
+from ..attributes import ColumnInfo, validate_and_classify
+from ..mesh import MeshData, MeshLike, normalize_mesh_input
+from ..tiling import build_tileset, compute_bounding_box, concat_meshes
+from ..transforms import rotate_zup_to_yup
 from .batch_table_utils import build_batch_table
-from .mesh import MeshData, MeshLike, normalize_mesh_input
-from .tiling import build_tileset, compute_bounding_box, concat_meshes
-from .transforms import rotate_zup_to_yup
 
 
 def write_b3dm_content(

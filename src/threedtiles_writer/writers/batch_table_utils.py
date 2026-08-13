@@ -14,7 +14,7 @@ import numpy as np
 
 from py3dtiles.tileset.content.batch_table import BatchTable
 
-from .attributes import ColumnInfo
+from ..attributes import ColumnInfo
 
 
 def build_batch_table(columns: list[ColumnInfo]) -> BatchTable | None:

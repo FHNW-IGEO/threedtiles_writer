@@ -12,11 +12,11 @@ from py3dtiles.tileset import TileSet
 from py3dtiles.tileset.content.gltf import Gltf
 from py3dtiles.tileset.content.gltf_utils import GltfMesh, GltfPrimitive
 
-from .attributes import ColumnInfo, validate_and_classify
-from .mesh import MeshData, MeshLike, normalize_mesh_input
+from ..attributes import ColumnInfo, validate_and_classify
+from ..mesh import MeshData, MeshLike, normalize_mesh_input
+from ..tiling import build_tileset, compute_bounding_box, concat_meshes
+from ..transforms import rotate_zup_to_yup
 from .metadata_gltf import inject_metadata
-from .tiling import build_tileset, compute_bounding_box, concat_meshes
-from .transforms import rotate_zup_to_yup
 
 
 def _build_gltf_mesh(

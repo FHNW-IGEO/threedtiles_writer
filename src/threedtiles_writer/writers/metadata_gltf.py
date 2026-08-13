@@ -27,7 +27,7 @@ import numpy as np
 import numpy.typing as npt
 import pygltflib
 
-from .attributes import ColumnInfo
+from ..attributes import ColumnInfo
 
 
 # ---------------------------------------------------------------------------

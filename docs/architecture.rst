@@ -17,12 +17,13 @@ Module layout
    ├── attributes.py          # classify/validate attribute columns -> ColumnInfo
    ├── transforms.py          # z-up<->y-up rotations, ecef_transform, helpers
    ├── tiling.py              # bounding box, concat_meshes / concat_pointclouds, build_tileset
-   ├── metadata_gltf.py       # EXT_mesh_features / EXT_structural_metadata injection
-   ├── batch_table_utils.py   # shared Batch Table builder (B3DM + PNTS)
-   ├── writer_v10.py          # 3D Tiles 1.0 mesh writer (B3DM)
-   ├── writer_v11.py          # 3D Tiles 1.1 mesh writer (GLB)
-   ├── writer_pnts.py         # 3D Tiles 1.0 point-cloud writer (PNTS)
-   ├── writer_points_glb.py   # 3D Tiles 1.1 point-cloud writer (glTF POINTS)
+   ├── writers/                   # format-specific binary content writers
+   │   ├── metadata_gltf.py       # EXT_mesh_features / EXT_structural_metadata injection
+   │   ├── batch_table_utils.py   # shared Batch Table builder (B3DM + PNTS)
+   │   ├── writer_v10.py          # 3D Tiles 1.0 mesh writer (B3DM)
+   │   ├── writer_v11.py          # 3D Tiles 1.1 mesh writer (GLB)
+   │   ├── writer_pnts.py         # 3D Tiles 1.0 point-cloud writer (PNTS)
+   │   └── writer_points_glb.py   # 3D Tiles 1.1 point-cloud writer (glTF POINTS)
    ├── tree.py                # TileNode, write_tileset_tree, tree-editing utilities
    ├── tiling_mesh.py         # build_mesh_tree / write_mesh_tiled (quadtree, k-d tree)
    ├── tiling_pointcloud.py   # build_pointcloud_octree / write_pointcloud_tiled
@@ -59,7 +60,7 @@ Public vs. internal
 ``threedtiles_writer``.
 
 **Internal** — module-private helpers (prefixed with ``_``) such as the glTF
-buffer/accessor builders in ``metadata_gltf`` and the split functions in
+buffer/accessor builders in ``writers.metadata_gltf`` and the split functions in
 ``tiling_mesh``. These are documented in the source but are not part of the
 stable API and may change.
 

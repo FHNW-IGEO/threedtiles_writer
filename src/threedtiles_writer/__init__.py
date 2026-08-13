@@ -28,10 +28,10 @@ from .tree import (
 from .tiling_mesh import build_mesh_tree, write_mesh_tiled
 from .tiling_pointcloud import build_pointcloud_octree, write_pointcloud_tiled
 from .external_index import write_external_index
-from .writer_pnts import write_pointcloud_v1_0
-from .writer_points_glb import write_pointcloud_v1_1
-from .writer_v10 import write_tileset_v1_0
-from .writer_v11 import write_tileset_v1_1
+from .writers.writer_pnts import write_pointcloud_v1_0
+from .writers.writer_points_glb import write_pointcloud_v1_1
+from .writers.writer_v10 import write_tileset_v1_0
+from .writers.writer_v11 import write_tileset_v1_1
 
 __all__ = [
     "MeshData",

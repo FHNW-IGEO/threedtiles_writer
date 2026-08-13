@@ -23,12 +23,16 @@ from typing import Any, Callable, ClassVar, Literal
 from .attributes import ColumnInfo
 from .exceptions import UnsupportedVersionError
 from .mesh import MeshData, MeshLike, normalize_mesh_input
-from .pointcloud import PointCloudData, PointCloudLike, normalize_pointcloud_input
+from .pointcloud import (
+    PointCloudData,
+    PointCloudLike,
+    normalize_pointcloud_input,
+)
 from .tiling import SUPPORTED_VERSIONS
-from .writer_pnts import write_pnts_content
-from .writer_points_glb import write_points_glb_content
-from .writer_v10 import write_b3dm_content
-from .writer_v11 import write_glb_content
+from .writers.writer_pnts import write_pnts_content
+from .writers.writer_points_glb import write_points_glb_content
+from .writers.writer_v10 import write_b3dm_content
+from .writers.writer_v11 import write_glb_content
 
 Version = Literal["1.0", "1.1"]
 UpAxis = Literal["z", "y"]
@@ -243,10 +247,12 @@ class PointCloudContent(TileContent):
         version: Version,
     ) -> Any:
         """See :meth:`TileContent.write`; dispatches to the GLB-points or PNTS writer."""
-        if version == "1.1":
-            return write_points_glb_content(features, columns, up_axis, out_path)
         if version == "1.0":
             return write_pnts_content(features, columns, up_axis, out_path)
+        if version == "1.1":
+            return write_points_glb_content(
+                features, columns, up_axis, out_path
+            )
         raise UnsupportedVersionError(
             f"Unsupported 3D Tiles version {version!r}; expected one of {SUPPORTED_VERSIONS}."
         )

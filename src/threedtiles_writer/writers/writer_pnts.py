@@ -19,11 +19,11 @@ from py3dtiles.tileset.content.pnts_feature_table import (
     SemanticPoint,
 )
 
-from .attributes import ColumnInfo, validate_and_classify
+from ..attributes import ColumnInfo, validate_and_classify
+from ..pointcloud import PointCloudData, PointCloudLike, normalize_pointcloud_input
+from ..tiling import build_tileset, compute_bounding_box, concat_pointclouds
+from ..transforms import rotate_yup_to_zup
 from .batch_table_utils import build_batch_table
-from .pointcloud import PointCloudData, PointCloudLike, normalize_pointcloud_input
-from .tiling import build_tileset, compute_bounding_box, concat_pointclouds
-from .transforms import rotate_yup_to_zup
 
 
 def write_pnts_content(

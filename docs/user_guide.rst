@@ -2,8 +2,8 @@ User guide
 ==========
 
 This guide covers practical usage beyond the basics: meshes and metadata,
-building tiling, point clouds, editing a tile tree, composing tilesets, and
-georeferencing.
+spatial tiling of meshes, point clouds, editing a tile tree, composing
+tilesets, and georeferencing.
 
 Meshes and metadata
 -------------------
@@ -62,13 +62,14 @@ visited and releasing its geometry immediately (bounded memory). Give a node a
    root = TileNode(geometric_error=50.0, children={"leaf": leaf})
    write_tileset_tree(root, "output/tree", version="1.1")
 
-Buildings — spatial tiling
---------------------------
+Meshes — spatial tiling
+------------------------
 
-For many building meshes spread across an area,
+For many meshes spread across an area — buildings, trees, poles, street
+furniture, or any other object with a meaningful xy footprint —
 :func:`~threedtiles_writer.write_mesh_tiled` /
 :func:`~threedtiles_writer.build_mesh_tree` partition them into a level-of-detail
-tree. Each building is assigned **whole** to one tile by its footprint centroid —
+tree. Each mesh is assigned **whole** to one tile by its footprint centroid —
 never clipped — so it keeps its single feature id and metadata row. Overhanging
 geometry just enlarges that tile's bounding volume (overlapping tiles are
 permitted by the spec).
@@ -78,12 +79,12 @@ permitted by the spec).
    from threedtiles_writer import write_mesh_tiled, ecef_transform
 
    write_mesh_tiled(
-       buildings,                       # list[MeshData], one per building
+       meshes,                          # list[MeshData], one per feature
        "output/city",
        attributes={"height": heights},
        strategy="kdtree",              # "quadtree" | "kdtree"
        version="1.1",
-       max_mesh_per_tile=1000,              # leaf budget (building count)
+       max_mesh_per_tile=1000,              # leaf budget (mesh count)
        max_size_m=500.0,                    # leaf budget (footprint extent, metres)
        transform=ecef_transform(8.55, 47.37),
    )
@@ -100,24 +101,24 @@ permitted by the spec).
      - median split of the longer axis → 2
    * - Balances
      - area — uniform, addressable tiles
-     - building **count** per tile
+     - mesh **count** per tile
    * - Pick when
      - density is fairly even
      - density is uneven or sparse
 
 A node keeps subdividing until it satisfies *every* budget that's set —
-whichever is more restrictive wins. ``max_mesh_per_tile`` caps building count;
+whichever is more restrictive wins. ``max_mesh_per_tile`` caps mesh count;
 ``max_size_m`` (``None`` by default) additionally caps the spatial extent of a
-tile, which matters when density is uneven — a few widely-spaced buildings
+tile, which matters when density is uneven — a few widely-spaced meshes
 can pass a count check yet still produce a huge tile. Both budgets are
-best-effort: a single building (or coincident centroids) that can't be split
+best-effort: a single mesh (or coincident centroids) that can't be split
 further is still emitted as a leaf even if it exceeds the budget.
 
 LOD is opt-in via ``lod=True``: internal nodes then carry the most prominent
-buildings (by footprint area) as a coarse ``REPLACE`` stand-in. With
+meshes (by footprint area) as a coarse ``REPLACE`` stand-in. With
 ``lod=False`` (default) internal nodes are pure grouping nodes and **all geometry
-lives in the leaves** — a good fit when buildings are already simple.
-``lod_keep`` caps how many buildings each internal node keeps (defaults to
+lives in the leaves** — a good fit when meshes are already simple.
+``lod_keep`` caps how many meshes each internal node keeps (defaults to
 ``max_mesh_per_tile``).
 
 An internal node's own geometric error is ``node_xy_extent * error_factor``
@@ -181,7 +182,7 @@ Editing the tile tree
        bake_transform, write_tileset_tree,
    )
 
-   root = build_mesh_tree(buildings, strategy="quadtree")
+   root = build_mesh_tree(meshes, strategy="quadtree")
 
    # Set a per-tile placement matrix (content tiles only):
    apply_tile_transforms(root, lambda node: my_matrix_for(node))
@@ -229,6 +230,56 @@ WGS-84 ellipsoid:
    # pass as transform=T to any writer
 
 See :doc:`concepts` for the coordinate conventions behind this.
+
+Per-tile recentering
+~~~~~~~~~~~~~~~~~~~~~
+
+A single root transform places the whole tileset, but every tile's vertices
+are still expressed relative to that one origin. Over a large area, tiles far
+from it end up with large coordinate values — exactly what the ``float32``
+cast at write time is sensitive to (see :ref:`precision`).
+
+:func:`~threedtiles_writer.apply_tile_transforms` lets each tile carry its
+**own** placement transform instead, so you can recenter its geometry close
+to zero first:
+
+.. code-block:: python
+
+   import numpy as np
+   from threedtiles_writer import apply_tile_transforms, bake_transform
+
+   def translation(v):
+       T = np.eye(4)
+       T[:3, 3] = v
+       return T
+
+   def recenter(node):
+       verts = np.concatenate([m.vertices for m in node.content.meshes])
+       origin = verts.mean(axis=0)
+       node.content.meshes = [
+           bake_transform(m, translation(-origin)) for m in node.content.meshes
+       ]
+       return translation(origin)          # becomes node.transform
+
+   apply_tile_transforms(root, recenter)   # root still carries the ECEF matrix
+
+Each tile now stores small, precision-safe coordinates around its own local
+origin, and its ``transform`` moves it back to the right place. Because
+:func:`~threedtiles_writer.apply_tile_transforms` visits every content node
+directly and assigns its transform independently, you never have to compute
+or thread a running matrix through the whole chain of ancestor nodes
+yourself — grouping nodes you leave untouched stay at the identity, and the
+renderer composes each tile's transform with its ancestors' (here just the
+root's ECEF matrix) at load time. This is what "tile transforms compose down
+the tree" (see the note on :func:`~threedtiles_writer.apply_tile_transforms`)
+buys you: a two-term composition — root, then this one tile — regardless of
+how many quadtree/k-d tree levels sit in between.
+
+If you'd rather skip composition altogether, build the tree **without** a
+root transform and return absolute ECEF matrices from ``transform_fn``
+directly (e.g. by combining :func:`~threedtiles_writer.ecef_transform` with
+each node's own centroid) — every tile's ``transform`` is then independently
+correct, with no shared ancestor to reason about at all.
 
 .. _precision:
 

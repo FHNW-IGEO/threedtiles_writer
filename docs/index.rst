@@ -22,7 +22,8 @@ Overview
 * **Point clouds** — one :class:`~threedtiles_writer.PointCloudData` per feature,
   written as PNTS (1.0) or a glTF ``POINTS`` primitive (1.1).
 * **Spatial tiling** — an octree LOD tiler for large point clouds and a
-  count-balanced quadtree / k-d tree tiler for many building meshes.
+  count-balanced quadtree / k-d tree tiler for many meshes spread across an
+  area (buildings, trees, poles, ...).
 * **Tree editing & composition** — walk a :class:`~threedtiles_writer.TileNode` tree
   to set transforms or bake them into geometry, and give several tilesets one
   entry point with an external index.

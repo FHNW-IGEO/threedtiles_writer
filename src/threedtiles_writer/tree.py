@@ -236,7 +236,9 @@ class _TreeContext:
     binary: bool
     counter: "itertools.count[int]"
     no_data: Mapping[str, int | float] | None = None
-    precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M
+    precision_warning_threshold_m: float | None = (
+        DEFAULT_PRECISION_WARNING_THRESHOLD_M
+    )
     bounding_volume_fn: BoundingVolumeFn | None = None
 
 
@@ -285,7 +287,9 @@ def _write_content(
         raise Tiles3dWriterError(
             f"Tile node {node.name or '<unnamed>'!r} resolved to zero {content.label}."
         )
-    columns = validate_and_classify(node.attributes or {}, len(features), ctx.no_data)
+    columns = validate_and_classify(
+        node.attributes or {}, len(features), ctx.no_data
+    )
     bv = content.write(
         features,
         columns,
@@ -358,7 +362,9 @@ def write_tileset_tree(
     binary: bool = True,
     overwrite: bool = False,
     no_data: Mapping[str, int | float] | None = None,
-    precision_warning_threshold_m: float | None = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
+    precision_warning_threshold_m: (
+        float | None
+    ) = DEFAULT_PRECISION_WARNING_THRESHOLD_M,
     bounding_volume_fn: BoundingVolumeFn | None = None,
 ) -> TileSet:
     """Write a hierarchical 3D Tiles tileset from a tree of :class:`TileNode`.
@@ -583,6 +589,9 @@ def apply_tile_transforms(
     its parent's frame and stacks on any ancestor transform (e.g. a root ECEF
     matrix).  For independent absolute placement per tile, build the tree without
     a root transform, or return parent-relative matrices.
+
+    If the tile contains meshes with normals to rotate normals accordingly
+    (not only the points).
     """
 
     def _set(node: TileNode) -> None:

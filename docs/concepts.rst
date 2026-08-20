@@ -18,7 +18,7 @@ object is one feature:
 * one :class:`~threedtiles_writer.PointCloudData` = one feature.
 
 Attributes are supplied as a column-oriented dict; every column has exactly one
-value per feature. Building tilers slice these columns per tile automatically.
+value per feature. Spatial tilers slice these columns per tile automatically.
 
 Spec versions
 -------------

@@ -76,5 +76,5 @@ Where to next
 -------------
 
 * Coordinate conventions and the spec-version differences → :doc:`concepts`
-* Buildings, point clouds, tiling, and tree editing → :doc:`user_guide`
+* Meshes, point clouds, spatial tiling, and tree editing → :doc:`user_guide`
 * Complete, runnable scripts → :doc:`examples`

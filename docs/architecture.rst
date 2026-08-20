@@ -37,7 +37,7 @@ The pipeline
 ------------
 
 All writers share the same four-stage pipeline, which is why point clouds and the
-building tiler could be added as parallel tracks:
+mesh tiler could be added as parallel tracks:
 
 .. code-block:: text
 

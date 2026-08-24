@@ -37,7 +37,7 @@ geometry lives in the leaves**.  An internal node's own geometric error is
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Callable, Literal, Mapping
+from typing import Any, Literal, Mapping
 
 import numpy as np
 import numpy.typing as npt
@@ -53,10 +53,6 @@ Strategy = Literal["quadtree", "kdtree"]
 # A split function maps (indices, centroids_xy, bmin, bmax) to a list of child
 # groups: (child_indices, child_bmin, child_bmax).
 _Group = tuple[npt.NDArray[np.int64], npt.NDArray[np.float64], npt.NDArray[np.float64]]
-_SplitFn = Callable[
-    [npt.NDArray[np.int64], npt.NDArray[np.float64], npt.NDArray[np.float64], npt.NDArray[np.float64]],
-    list[_Group],
-]
 
 
 def _slice_attributes(
@@ -183,10 +179,61 @@ def _split_kdtree(
     return [(indices, bmin, bmax)]
 
 
-_SPLITTERS: dict[str, _SplitFn] = {
+_SPLITTERS = {
     "quadtree": _split_quadtree,
     "kdtree": _split_kdtree,
 }
+
+
+def _bounding_quadrat(
+    mn: npt.NDArray[np.float64], mx: npt.NDArray[np.float64]
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    """Return a square xy region centred on ``[mn, mx]``, sized to its longer axis.
+
+    For splitters whose split boundary is the *centre* of the cell (e.g.
+    ``_split_quadtree``'s four quadrants), a square keeps children isotropic
+    instead of drifting towards thin slivers when the data's aspect ratio is
+    far from 1:1.
+
+    Parameters
+    ----------
+    mn, mx : numpy.ndarray
+        Shape ``(2,)``, the tight xy AABB of all centroids.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        ``(root_min, root_max)``, each shape ``(2,)``.
+    """
+    center = (mn + mx) / 2.0
+    half = float((mx - mn).max()) / 2.0
+    half = half if half > 0 else 1.0
+    return center - half, center + half
+
+
+def _bounding_rectangle(
+    mn: npt.NDArray[np.float64], mx: npt.NDArray[np.float64]
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+    """Return the tight xy AABB ``[mn, mx]`` unchanged.
+
+    Suited to splitters that recompute each child's bounds from its own
+    centroids rather than relying on the parent cell's centre (e.g.
+    ``_split_kdtree``'s median splits), where padding the root out to a
+    square would only misrepresent its extent.
+
+    Parameters
+    ----------
+    mn, mx : numpy.ndarray
+        Shape ``(2,)``, the tight xy AABB of all centroids.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        ``(root_min, root_max)`` -- ``mn`` and ``mx`` themselves.
+    """
+    return mn, mx
+
+
 
 
 def build_mesh_tree(
@@ -282,6 +329,7 @@ def build_mesh_tree(
             f"Unknown strategy {strategy!r}; expected 'quadtree' or 'kdtree'."
         )
     split_fn = _SPLITTERS[strategy]
+    root_bounds_fn = _bounding_quadrat if strategy == "quadtree" else _bounding_rectangle
     mesh_list = normalize_mesh_input(meshes)
     n = len(mesh_list)
     if n == 0:
@@ -358,14 +406,9 @@ def build_mesh_tree(
             node.children[f"c{j}"] = _build(cidx, cbmin, cbmax, level + 1)
         return node
 
-    # Square root bounds so quadtree quadrants stay isotropic.
     mn = centroids.min(axis=0)
     mx = centroids.max(axis=0)
-    center = (mn + mx) / 2.0
-    half = float((mx - mn).max()) / 2.0
-    half = half if half > 0 else 1.0
-    root_min = center - half
-    root_max = center + half
+    root_min, root_max = root_bounds_fn(mn, mx)
 
     root = _build(np.arange(n, dtype=np.int64), root_min, root_max, 0)
     if transform is not None:

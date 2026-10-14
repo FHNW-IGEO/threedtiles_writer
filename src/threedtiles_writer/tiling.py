@@ -30,6 +30,17 @@ SUPPORTED_VERSIONS: tuple[str, ...] = ("1.0", "1.1")
 DEFAULT_PRECISION_WARNING_THRESHOLD_M: float = 1e-3
 
 
+def index_dtype(vertex_count: int) -> type[np.unsignedinteger]:
+    """Return the smallest glTF-safe index dtype for a tile of ``vertex_count`` vertices.
+
+    ``uint16`` is used when every index fits below the primitive-restart value
+    ``0xFFFF``; otherwise ``uint32``.  Writing 16-bit indices works around
+    CesiumJS ``debugWireframe`` corrupting ``UNSIGNED_INT`` primitives with
+    fewer than 65,536 vertices (CesiumGS/cesium#13815) and shrinks the tile.
+    """
+    return np.uint16 if vertex_count < 65_535 else np.uint32
+
+
 def to_float32_checked(
     coords: npt.NDArray[np.floating],
     label: str,

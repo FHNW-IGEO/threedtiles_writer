@@ -8,6 +8,13 @@ follows `Semantic Versioning <https://semver.org/>`_.
 Unreleased
 ----------
 
+* Mesh writers (1.0 and 1.1) now write 16-bit (``UNSIGNED_SHORT``) glTF
+  indices for tiles with fewer than 65,535 vertices, and 32-bit otherwise.
+  This works around the CesiumJS ``debugWireframe`` bug `CesiumGS/cesium#13815
+  <https://github.com/CesiumGS/cesium/issues/13815>`_ and makes tiles smaller
+  — see :ref:`index-dtype-plan`. Existing tilesets keep 32-bit indices until
+  regenerated.
+
 * **Behaviour change:** vertex/point coordinates (:attr:`MeshData.vertices
   <threedtiles_writer.MeshData.vertices>`,
   :attr:`PointCloudData.positions <threedtiles_writer.PointCloudData.positions>`)

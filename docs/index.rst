@@ -107,6 +107,7 @@ Continue with :doc:`getting_started` for a guided tour, or jump straight to the
 
    api/index
    building_docs
+   index_dtype_plan
    changelog
 
 Indices and tables

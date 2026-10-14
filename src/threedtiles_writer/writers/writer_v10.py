@@ -19,6 +19,7 @@ from ..tiling import (
     build_tileset,
     compute_bounding_box,
     concat_meshes,
+    index_dtype,
     to_float32_checked,
 )
 from ..transforms import rotate_zup_to_yup
@@ -84,12 +85,13 @@ def write_b3dm_content(
 
     bt = build_batch_table(columns)
 
+    idx_dtype = index_dtype(len(vertices))
     primitives = []
     face_offset = 0
     for mesh in meshes:
         n_faces = len(mesh.faces)
         primitives.append(GltfPrimitive(
-            triangles=faces[face_offset:face_offset + n_faces].astype(np.uint32),
+            triangles=faces[face_offset:face_offset + n_faces].astype(idx_dtype),
             material=mesh.material,
             texture_uri=mesh.texture_uri,
         ))

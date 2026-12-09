@@ -84,10 +84,12 @@ def write_pnts_content(
     bv = (bounding_volume_fn or compute_bounding_box)(positions)
 
     n_points = len(positions)
-    color_semantic = None
+    color_semantic: Literal[SemanticPoint.RGB, SemanticPoint.RGBA] | None = None
     if colors is not None:
         color_semantic = SemanticPoint.RGBA if colors.shape[1] == 4 else SemanticPoint.RGB
-    normal_semantic = SemanticPoint.NORMAL if normals is not None else None
+    normal_semantic: Literal[SemanticPoint.NORMAL] | None = (
+        SemanticPoint.NORMAL if normals is not None else None
+    )
 
     header = PntsFeatureTableHeader.from_semantic(
         SemanticPoint.POSITION,

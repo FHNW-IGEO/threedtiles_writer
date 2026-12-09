@@ -203,13 +203,10 @@ def as_mesh_data(obj: MeshLike) -> MeshData:
                 else None
             )
             uvs = None
-            if (
-                hasattr(obj, "visual")
-                and hasattr(obj.visual, "uv")
-                and obj.visual.uv is not None
-            ):
+            raw_uv = getattr(getattr(obj, "visual", None), "uv", None)
+            if raw_uv is not None:
                 try:
-                    uvs = np.asarray(obj.visual.uv, dtype=np.float32)
+                    uvs = np.asarray(raw_uv, dtype=np.float32)
                 except Exception:
                     pass
             return MeshData(

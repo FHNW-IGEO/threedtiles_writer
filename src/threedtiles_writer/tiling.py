@@ -266,26 +266,25 @@ def concat_meshes(
         Shape ``(total_verts,)``, dtype ``uint32``.  Entry *j* is the
         index of the mesh that vertex *j* belongs to.
     """
-    all_v, all_f, all_n, all_u, all_fids = [], [], [], [], []
-    have_normals = all(m.normals is not None for m in meshes)
-    have_uvs = all(m.uvs is not None for m in meshes)
+    all_v, all_f, all_fids = [], [], []
+    # Kept only if *every* mesh provides them (length check below).
+    all_n = [m.normals for m in meshes if m.normals is not None]
+    all_u = [m.uvs for m in meshes if m.uvs is not None]
 
     offset = 0
     for fid, mesh in enumerate(meshes):
         n = len(mesh.vertices)
         all_v.append(mesh.vertices)
         all_f.append(mesh.faces + offset)
-        if have_normals:
-            all_n.append(mesh.normals)
-        if have_uvs:
-            all_u.append(mesh.uvs)
         all_fids.append(np.full(n, fid, dtype=np.uint32))
         offset += n
 
     vertices = np.vstack(all_v).astype(np.float64)
     faces = np.vstack(all_f).astype(np.uint32)
-    normals = np.vstack(all_n).astype(np.float32) if have_normals else None
-    uvs = np.vstack(all_u).astype(np.float32) if have_uvs else None
+    normals = (
+        np.vstack(all_n).astype(np.float32) if len(all_n) == len(meshes) else None
+    )
+    uvs = np.vstack(all_u).astype(np.float32) if len(all_u) == len(meshes) else None
     feature_ids = np.concatenate(all_fids).astype(np.uint32)
     return vertices, faces, normals, uvs, feature_ids
 
@@ -326,33 +325,42 @@ def concat_pointclouds(
         Shape ``(total_points,)``, dtype ``uint32``.  Entry *j* is the index of
         the cloud that point *j* belongs to.
     """
-    have_colors = all(c.colors is not None for c in clouds)
-    have_normals = all(c.normals is not None for c in clouds)
+    all_c = [c.colors for c in clouds if c.colors is not None]
+    all_n = [c.normals for c in clouds if c.normals is not None]
 
-    color_width = 0
-    if have_colors:
-        widths = {c.colors.shape[1] for c in clouds}
-        color_width = 4 if 4 in widths else 3
-
-    all_p, all_c, all_n, all_fids = [], [], [], []
-    for fid, cloud in enumerate(clouds):
-        n = len(cloud.positions)
-        all_p.append(cloud.positions)
-        if have_colors:
-            col = cloud.colors
-            if color_width == 4 and col.shape[1] == 3:
-                alpha = np.full((len(col), 1), 255, dtype=np.uint8)
-                col = np.hstack([col, alpha])
-            all_c.append(col)
-        if have_normals:
-            all_n.append(cloud.normals)
-        all_fids.append(np.full(n, fid, dtype=np.uint32))
-
-    positions = np.vstack(all_p).astype(np.float64)
-    colors = np.vstack(all_c).astype(np.uint8) if have_colors else None
-    normals = np.vstack(all_n).astype(np.float32) if have_normals else None
-    feature_ids = np.concatenate(all_fids).astype(np.uint32)
+    positions = np.vstack([c.positions for c in clouds]).astype(np.float64)
+    colors = stack_colors(all_c) if len(all_c) == len(clouds) else None
+    normals = (
+        np.vstack(all_n).astype(np.float32) if len(all_n) == len(clouds) else None
+    )
+    feature_ids = np.concatenate(
+        [np.full(len(c.positions), fid, dtype=np.uint32) for fid, c in enumerate(clouds)]
+    )
     return positions, colors, normals, feature_ids
+
+
+def stack_colors(colors: list[npt.NDArray[np.uint8]]) -> npt.NDArray[np.uint8]:
+    """Stack per-cloud colour arrays, padding RGB to RGBA if any cloud has alpha.
+
+    Parameters
+    ----------
+    colors : list of numpy.ndarray
+        Colour arrays of shape ``(n_i, 3)`` or ``(n_i, 4)``, dtype ``uint8``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Shape ``(sum n_i, 3 or 4)``, dtype ``uint8``. RGB inputs are padded
+        with an opaque alpha of 255 when any input is RGBA.
+    """
+    if any(col.shape[1] == 4 for col in colors):
+        colors = [
+            np.hstack([col, np.full((len(col), 1), 255, dtype=np.uint8)])
+            if col.shape[1] == 3
+            else col
+            for col in colors
+        ]
+    return np.vstack(colors).astype(np.uint8)
 
 
 def build_tileset(
@@ -393,7 +401,7 @@ def build_tileset(
 
     root = ts.root_tile
     root.geometric_error = geometric_error
-    root.refine = refine
+    root.set_refine_mode(refine)
 
     if transform is not None:
         root.transform = transform

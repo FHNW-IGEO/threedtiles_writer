@@ -279,6 +279,10 @@ def _write_content(
         If the node's geometry resolves to zero features.
     """
     content = node.content
+    if content is None:
+        raise Tiles3dWriterError(
+            f"Tile node {node.name or '<unnamed>'!r} has no content to write."
+        )
     ext = content.extension(ctx.version, ctx.binary)
     path = out_path.with_suffix(ext)
 

@@ -210,8 +210,10 @@ def _write_numeric_column(gltf: pygltflib.GLTF2, col: ColumnInfo) -> dict:
         ``EXT_structural_metadata`` property-table column descriptor with a
         ``"values"`` key pointing to the buffer view index.
     """
+    if col.component_type is None:
+        raise ValueError(f"Numeric column {col.name!r} has no component type.")
     np_dtype = _COMPONENT_TO_NUMPY[col.component_type]
-    arr = np.asarray(col.data, dtype=np_dtype)
+    arr: npt.NDArray = np.asarray(col.data, dtype=np_dtype)
     bv_idx = _append_buffer_view(gltf, arr.tobytes())
     return {"values": bv_idx}
 
@@ -388,7 +390,7 @@ def inject_metadata(
         if col.kind in ("numeric_scalar", "numeric_vec"):
             pt_columns[col.name] = _write_numeric_column(gltf, col)
         elif col.kind == "string":
-            pt_columns[col.name] = _write_string_column(gltf, col.data)
+            pt_columns[col.name] = _write_string_column(gltf, list(col.data))
         elif col.kind == "boolean":
             pt_columns[col.name] = _write_boolean_column(gltf, col.data)
 

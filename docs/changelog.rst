@@ -8,32 +8,28 @@ follows `Semantic Versioning <https://semver.org/>`_.
 Unreleased
 ----------
 
-* Mesh writers (1.0 and 1.1) now write 16-bit (``UNSIGNED_SHORT``) glTF
-  indices for tiles with fewer than 65,535 vertices, and 32-bit otherwise.
-  This works around the CesiumJS ``debugWireframe`` bug `CesiumGS/cesium#13815
-  <https://github.com/CesiumGS/cesium/issues/13815>`_ and makes tiles smaller
-  — see :ref:`index-dtype-plan`. Existing tilesets keep 32-bit indices until
-  regenerated.
+Nothing yet.
 
-* **Behaviour change:** vertex/point coordinates (:attr:`MeshData.vertices
-  <threedtiles_writer.MeshData.vertices>`,
-  :attr:`PointCloudData.positions <threedtiles_writer.PointCloudData.positions>`)
-  are now held as ``float64`` through the whole pipeline and only quantized to
-  ``float32`` once, at write time, rather than on every intermediate step
-  (construction, rotation, baked transforms) — see :ref:`precision` for
-  details.
-* Every writer now accepts a ``precision_warning_threshold_m`` keyword
-  (default ``1e-3`` m) and warns if that final ``float32`` cast loses more
-  precision than the threshold; pass ``None`` to disable.
-
-0.1.0
------
+0.1.0 — 2026-12-09
+------------------
 
 Initial release.
 
 * Mesh writers for 3D Tiles 1.0 (B3DM + Batch Table) and 1.1 (GLB +
   ``EXT_mesh_features`` / ``EXT_structural_metadata``), one feature per mesh, with
   numeric / string / boolean attributes.
+* Mesh writers emit 16-bit (``UNSIGNED_SHORT``) glTF indices for tiles with
+  fewer than 65,535 vertices and 32-bit otherwise. This keeps tiles small and
+  works around the CesiumJS ``debugWireframe`` bug `CesiumGS/cesium#13815
+  <https://github.com/CesiumGS/cesium/issues/13815>`_.
+* Vertex/point coordinates (:attr:`MeshData.vertices
+  <threedtiles_writer.MeshData.vertices>`,
+  :attr:`PointCloudData.positions <threedtiles_writer.PointCloudData.positions>`)
+  are held as ``float64`` through the whole pipeline and quantized to
+  ``float32`` only once, at write time — see :ref:`precision` for details.
+  Every writer accepts a ``precision_warning_threshold_m`` keyword (default
+  ``1e-3`` m) and warns if that cast loses more precision than the threshold;
+  pass ``None`` to disable.
 * Point-cloud writers for 3D Tiles 1.0 (PNTS) and 1.1 (glTF ``POINTS``), plus an
   octree LOD tiler (:func:`~threedtiles_writer.write_pointcloud_tiled`).
 * Building mesh tiler with quadtree and k-d tree strategies, a count

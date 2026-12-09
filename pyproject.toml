@@ -56,3 +56,12 @@ threedtiles_writer = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.mypy]
+files = ["src"]
+python_version = "3.12"
+
+[[tool.mypy.overrides]]
+# pygltflib ships neither type hints nor a py.typed marker.
+module = ["pygltflib", "pygltflib.*"]
+ignore_missing_imports = true

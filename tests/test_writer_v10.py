@@ -7,7 +7,12 @@ import numpy as np
 import pygltflib
 import pytest
 
-from threedtiles_writer import write_tileset_v1_0
+from threedtiles_writer import (
+    write_pointcloud_v1_0,
+    write_pointcloud_v1_1,
+    write_tileset_v1_0,
+    write_tileset_v1_1,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -109,10 +114,21 @@ def test_with_transform(tmp_path, simple_tetrahedron):
     np.testing.assert_allclose(written, T.flatten("F"), rtol=1e-6)
 
 
-def test_refine_add(tmp_path, simple_tetrahedron):
-    write_tileset_v1_0(simple_tetrahedron, tmp_path, refine="ADD", overwrite=True)
+@pytest.mark.parametrize("refine", ["ADD", "REPLACE"])
+@pytest.mark.parametrize(
+    ("writer", "fixture"),
+    [
+        (write_tileset_v1_0, "simple_tetrahedron"),
+        (write_tileset_v1_1, "simple_tetrahedron"),
+        (write_pointcloud_v1_0, "simple_cloud"),
+        (write_pointcloud_v1_1, "simple_cloud"),
+    ],
+)
+def test_refine_is_written(tmp_path, request, writer, fixture, refine):
+    """The ``refine`` argument must reach the root tile for every writer."""
+    writer(request.getfixturevalue(fixture), tmp_path, refine=refine, overwrite=True)
     data = json.loads((tmp_path / "tileset.json").read_text())
-    assert data["root"]["refine"] == "ADD"
+    assert data["root"]["refine"] == refine
 
 
 # ---------------------------------------------------------------------------

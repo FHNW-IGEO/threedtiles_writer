@@ -37,7 +37,11 @@ from typing import Literal
 from py3dtiles.tileset import TileSet
 
 from .pointcloud import PointCloudData, PointCloudLike, normalize_pointcloud_input
-from .tiling import DEFAULT_PRECISION_WARNING_THRESHOLD_M, BoundingVolumeFn
+from .tiling import (
+    DEFAULT_PRECISION_WARNING_THRESHOLD_M,
+    BoundingVolumeFn,
+    concat_pointclouds,
+)
 from .tree import TileNode, write_tileset_tree
 
 
@@ -48,20 +52,7 @@ def _merge_clouds(clouds: list[PointCloudData]) -> PointCloudData:
     """
     if len(clouds) == 1:
         return clouds[0]
-    positions = np.vstack([c.positions for c in clouds]).astype(np.float64)
-    colors = None
-    if all(c.colors is not None for c in clouds):
-        width = 4 if any(c.colors.shape[1] == 4 for c in clouds) else 3
-        parts = []
-        for c in clouds:
-            col = c.colors
-            if width == 4 and col.shape[1] == 3:
-                col = np.hstack([col, np.full((len(col), 1), 255, dtype=np.uint8)])
-            parts.append(col)
-        colors = np.vstack(parts).astype(np.uint8)
-    normals = None
-    if all(c.normals is not None for c in clouds):
-        normals = np.vstack([c.normals for c in clouds]).astype(np.float32)
+    positions, colors, normals, _feature_ids = concat_pointclouds(clouds)
     return PointCloudData(positions=positions, colors=colors, normals=normals)
 
 

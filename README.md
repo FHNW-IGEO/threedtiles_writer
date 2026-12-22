@@ -903,6 +903,14 @@ npx 3d-tiles-validator --tilesetFile output/v11/tileset.json
 
 ---
 
+## Development and use of AI
+
+This package was developed with the assistance of Claude (Anthropic), used for
+writing and reviewing code, tests and documentation. The author reviewed all
+changes and is responsible for the design, validation and release.
+
+---
+
 ## License
 
 [MIT](LICENSE)

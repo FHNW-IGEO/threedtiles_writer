@@ -109,6 +109,17 @@ Continue with :doc:`getting_started` for a guided tour, or jump straight to the
    building_docs
    changelog
 
+Development and use of AI
+-------------------------
+
+This package was developed with the assistance of Claude (Anthropic), an AI
+assistant, which was used for writing and reviewing code, tests and
+documentation. The design, the validation and the release are the
+responsibility of the author, who reviewed all changes. The correctness of
+the output does not rest on this process but on the test suite, which reads
+back the written tilesets and checks their geometry, metadata and structure
+against the 3D Tiles 1.0 and 1.1 specifications.
+
 Indices and tables
 ------------------
 

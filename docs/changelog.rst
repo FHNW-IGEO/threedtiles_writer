@@ -10,7 +10,7 @@ Unreleased
 
 Nothing yet.
 
-0.1.0 — 2026-12-09
+0.1.0 — 2026-12-22
 ------------------
 
 Initial release.

@@ -42,6 +42,7 @@ dev = ["pytest", "pytest-cov", "trimesh"]
 
 [project.urls]
 Homepage = "https://github.com/FHNW-IGEO/threedtiles_writer"
+Documentation = "https://threedtiles-writer.readthedocs.io"
 Repository = "https://github.com/FHNW-IGEO/threedtiles_writer"
 Issues = "https://github.com/FHNW-IGEO/threedtiles_writer/issues"
 

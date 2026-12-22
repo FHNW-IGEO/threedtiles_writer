@@ -26,7 +26,6 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
-    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering :: GIS",
     "Topic :: Multimedia :: Graphics :: 3D Modeling",
     "Typing :: Typed",
@@ -38,7 +37,7 @@ dynamic = ["version"]
 trimesh = ["trimesh"]
 las = ["laspy"]
 ply = ["plyfile"]
-dev = ["pytest", "pytest-cov", "trimesh"]
+dev = ["pytest", "pytest-cov", "trimesh", "mypy"]
 
 [project.urls]
 Homepage = "https://github.com/FHNW-IGEO/threedtiles_writer"

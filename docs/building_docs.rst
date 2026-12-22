@@ -17,7 +17,7 @@ convenient during development) is the simplest way:
    pip install -e .
    pip install -r docs/requirements.txt
 
-``docs/requirements.txt`` pulls in Sphinx, the Read the Docs theme, MyST
+``docs/requirements.txt`` pulls in Sphinx, the Sphinx Book Theme, MyST
 (Markdown support), and the ``py3dtiles`` / ``pygltflib`` / ``numpy`` runtime
 dependencies.
 

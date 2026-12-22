@@ -15,7 +15,10 @@ sys.path.insert(0, os.path.abspath("../src"))
 # -- Project information -----------------------------------------------------
 project = "threedtiles-writer"
 author = "Jonas Meyer"
-copyright = f"{datetime.now():%Y}, {author}"
+copyright = (
+    f"{datetime.now():%Y}, FHNW University of Applied Sciences and Arts "
+    "Northwestern Switzerland, Institute of Geomatics"
+)
 
 # Pull the version from the installed/importable package when possible.
 try:
@@ -79,13 +82,19 @@ intersphinx_mapping = {
 todo_include_todos = False
 
 # -- HTML output -------------------------------------------------------------
-html_theme = "sphinx_rtd_theme"
+html_theme = "sphinx_book_theme"
 html_static_path = ["_static"]
 html_title = f"{project} {release}"
 html_theme_options = {
-    "navigation_depth": 3,
-    "collapse_navigation": False,
-    "titles_only": False,
+    "repository_url": "https://github.com/FHNW-IGEO/threedtiles_writer",
+    "repository_branch": "main",
+    "path_to_docs": "docs",
+    "use_repository_button": True,       # GitHub icon (top right)
+    "use_issues_button": True,
+    "use_download_button": True,         # download page as .rst / PDF
+    "show_toc_level": 2,                 # depth of the "Contents" sidebar on the right
+    "navigation_with_keys": False,
+    "home_page_in_toc": True,
 }
 
 # -- MyST --------------------------------------------------------------------

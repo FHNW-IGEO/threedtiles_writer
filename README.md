@@ -30,13 +30,15 @@ A Python package for writing [3D Tiles](https://www.ogc.org/standard/3dtiles/) t
 
 ## Installation
 
-### From PyPI (once published)
+The package is not published on PyPI; install it directly from GitHub.
+
+### From GitHub
 
 ```bash
-pip install threedtiles-writer
+pip install "git+https://github.com/FHNW-IGEO/threedtiles_writer.git"
 ```
 
-### From source
+### From source (for development)
 
 ```bash
 git clone https://github.com/FHNW-IGEO/threedtiles_writer.git
@@ -47,13 +49,15 @@ pip install -e .
 ### Optional extras
 
 ```bash
-pip install threedtiles-writer[trimesh]   # trimesh.Trimesh / trimesh.PointCloud input adapter
-pip install threedtiles-writer[las]       # laspy (LAS/LAZ point-cloud ingestion)
-pip install threedtiles-writer[ply]       # plyfile (PLY point-cloud ingestion)
-pip install threedtiles-writer[dev]       # pytest + all extras
+pip install "threedtiles-writer[trimesh] @ git+https://github.com/FHNW-IGEO/threedtiles_writer.git"  # trimesh adapter
+pip install "threedtiles-writer[las] @ git+https://github.com/FHNW-IGEO/threedtiles_writer.git"      # LAS/LAZ ingestion
+pip install "threedtiles-writer[ply] @ git+https://github.com/FHNW-IGEO/threedtiles_writer.git"      # PLY ingestion
 ```
 
-**Runtime requirements:** Python ≥ 3.10, `py3dtiles==12.1.*`, `numpy`, `pygltflib`.
+From a source checkout, use `pip install -e ".[trimesh]"` (or `las`, `ply`,
+`dev` for pytest + all extras).
+
+**Runtime requirements:** Python ≥ 3.12, `py3dtiles>=12.1,<13`, `numpy`, `pygltflib`.
 
 ### Documentation
 
@@ -156,7 +160,7 @@ The writer functions accept any of the following via the `meshes` parameter:
 ```python
 import trimesh
 
-# Using trimesh (requires pip install threedtiles-writer[trimesh])
+# Using trimesh (requires the [trimesh] extra, see Installation)
 tm = trimesh.load("building.obj")
 write_tileset_v1_1([tm], "output/v11")
 ```

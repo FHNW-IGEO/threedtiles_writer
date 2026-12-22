@@ -1,5 +1,7 @@
 # threedtiles-writer
 
+[![CI](https://github.com/FHNW-IGEO/threedtiles_writer/actions/workflows/ci.yml/badge.svg)](https://github.com/FHNW-IGEO/threedtiles_writer/actions/workflows/ci.yml)
+
 A Python package for writing [3D Tiles](https://www.ogc.org/standard/3dtiles/) tilesets from triangulated meshes, point clouds and feature metadata. Supports both **3D Tiles 1.0** (OGC 18-053r2) and **3D Tiles 1.1** (OGC 22-025r4) and is built on top of [py3dtiles v12](https://py3dtiles.org/v12.1.1/).
 
 ---
